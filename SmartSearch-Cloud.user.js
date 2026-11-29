@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     3.8.2
+// @version     3.8.3
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.2';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.3';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -1316,7 +1316,8 @@ function wildGuessText(line) {
 
 // Price text of one post line (also used to pre-filter lines before rendering)
 function linePriceText(line) {
-  var priceRe = line.replace(/start(\s?bid)?\s?:\s?[0-9,.]+\s?[kmc]/ig, '#').match(/([1-9]\d*(?:[\.,]\d+)?\s?[kmc])(?:[^\w"]|$)/i);
+  // Never start inside a number: '0.25m' is 0.25m, not '25m' (SMS-USR-100)
+  var priceRe = line.replace(/start(\s?bid)?\s?:\s?[0-9,.]+\s?[kmc]/ig, '#').match(/(?<![\d.,])((?:[1-9]\d*|0(?=[\.,]\d))(?:[\.,]\d+)?\s?[kmc])(?:[^\w"]|$)/i);
   if (!priceRe)
     priceRe = line.match(/@\s?([1-9]\d*(?:[\.,]\d+)?)/i);
   if (!priceRe && wildGuess)
