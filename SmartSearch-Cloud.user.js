@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name        SmartSearch-Cloud
-// @description Search equipment on e-hentai trade forums (Cloud DB Sync Edition)
+// @description A script tool for searching equipment for sale on e-hentai trade forums (Cloud DB Sync Edition)
 // @namespace   SmartSearch-Cloud
 // @author      Superlatanium, nekolor, ericeric91, claude
 // @include     https://forums.e-hentai.org/index.php*showforum=*
@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     3.8.0
+// @version     3.8.1
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.0';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.1';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -1256,16 +1256,16 @@ function isChipAvailable(f, mapName, key) {
   return isSlotAvailable(types);
 }
 
-// WTS data rules (SMS-USR-067): only for these boards
-var WTS_RULE_FORUMS = ['77'];
+// Equipment-for-sale listing rules (SMS-USR-067, 097): apply to both WTS (77) and Isekai Trade (90)
+var WTS_RULE_FORUMS = ['77', '90'];
 
 // Tradeable = numeric or Unassigned level ('Soulbound' / 'Untradeable' / 'No such item' / 'Error' are not)
 function isTradeableItem(item) {
   return !!item && /^(\d+|Unassigned)$/.test(String(item.level || ''));
 }
 
-// A WTS line is listed only when it links an equipment that is Tradeable and, when the backend checked the
-// holder, held by the thread's poster (savedEquips[eid].own, SMS-EXP-028 / SMS-EQP-048)
+// A listing line on WTS / Isekai Trade is shown only when it links an equipment that is Tradeable and, when the
+// backend checked the holder, held by the thread's poster (savedEquips[eid].own, SMS-EXP-028 / SMS-EQP-048)
 function passesWtsRules(line, thread, savedEquips) {
   var eq = getEquipFromLink(line);
   if (!eq) return false;
@@ -2101,7 +2101,7 @@ a:visited {color:#c06}
           if (!showStrikeouts && (prevStartsWithS || lineEndsWithStrikethrough || openIdx !== -1)) {
             return;
           }
-          // WTS: equipment URL required, Tradeable only, held by the thread's poster (SMS-USR-067)
+          // WTS & Isekai Trade: equipment URL required, Tradeable only, held by the thread's poster (SMS-USR-067, 097)
           if (wtsRules && !passesWtsRules(line, thread, SmartSearch.savedEquips)) return;
           if (filterActive) {
             var lineEquip = getEquipFromLink(line);

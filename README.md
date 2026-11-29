@@ -1,9 +1,9 @@
 # SmartSearch-Cloud
 
-A userscript for searching the equipment listed in the E-Hentai forums' WTS and Isekai Trade boards.
+A script tool for searching equipment for sale in the E-Hentai forums' WTS and Isekai Trade boards.
 It downloads a ready-made database from this repo's Releases instead of crawling the forums in your browser.
 
-搜尋 E-Hentai 論壇 WTS 與 Isekai Trade 版塊裝備的使用者腳本。
+用來搜尋 E-Hentai 論壇 WTS 與 Isekai Trade 版塊待售裝備的腳本工具。
 它從本 repo 的 Releases 下載整理好的資料庫，不需要在瀏覽器裡自己爬論壇。
 
 ## Install / 安裝
@@ -78,15 +78,20 @@ The database Releases are published by the server; do not edit or delete them by
   **Equipment filter**：分類、類型、字首、字尾、部位與主屬性；與已選條件不可能同時成立的選項會反灰。
 - Quality, Level, Price and Roll% (base percentage) ranges, and sorting by post time, price, level or Roll%.
   品質、等級、價格、Roll%（Base 百分比）範圍篩選，並可依貼文時間、價格、等級或 Roll% 排序。
-- **MM** and **Forum** buttons on each result: MM opens MoogleMail with a ready-made `WTB <EID>` message to the seller, Forum opens a reply in the thread with the same text.
-  The rental and exchange shops only take forum replies (`[<EID>] 7days` / `Claim <EID>`); eric's auction only takes MoogleMail bids (`Auction Bid`, `<item ID> start`);
-  other auctions get a forum reply with the item code, and you add your bid. Nothing is sent until you press Send yourself.
-  每列有 **MM** 與 **論壇** 兩顆按鈕：MM 開啟 MoogleMail 並填好給賣家的 `WTB <EID>` 信，論壇開啟該討論串的回覆頁並填好同樣的文字。租借店、交換店只受理論壇回覆（`[<EID>] 7days`／`Claim <EID>`）；
-  eric 的拍賣只受理 MM 出價（`Auction Bid`、`<品項ID> start`）；其他拍賣開回覆頁並填好品項代碼，出價請自己補。都要你自己按送出。
+- **MM** and **Forum** buttons on each result: pre-fill a MoogleMail or forum reply for the equipment (nothing is sent until you press Send yourself):
+  每列有 **MM** 與 **論壇** 兩顆按鈕：預先填好 MoogleMail 或論壇回覆內容（都要你自己按送出）：
+  - Regular sellers: **MM** opens MoogleMail with a ready-made `WTB <EID>` message to the seller; **Forum** opens a reply in the thread with the same text.
+    一般賣家：**MM** 開啟 MoogleMail 填好給賣家的 `WTB <EID>` 信；**論壇**開啟該討論串的回覆頁並填好同樣文字。
+  - Rental shop (**HVEquipRental**): **Forum** reply only (`[<EID>] 7days`).
+    租借店（**HVEquipRental**）：只開**論壇**回覆（`[<EID>] 7days`）。
+  - Exchange shop (**HVEquipExchange**): **Forum** reply only (`Claim <EID>`).
+    交換店（**HVEquipExchange**）：只開**論壇**回覆（`Claim <EID>`）。
+  - eric's auction (**HVEquipAuction**): **MM** bid only (subject `Auction Bid`, body `<item ID> start`; disabled until an item ID is assigned).
+    eric 的拍賣（**HVEquipAuction**）：只開 **MM** 出價（主旨 `Auction Bid`、內文 `<品項ID> start`；尚未分配品項 ID 前按鈕反灰）。
+  - Other auctions (thread title contains `Auction`): **Forum** reply only with the line's item code (or EID), leaving the bid amount for you to add.
+    其他拍賣（討論串標題含 `Auction`）：只開**論壇**回覆並填好品項代碼（或 EID），出價請自己補。
 - **Show Stats** adds Quality, PAB, Roll% and Base avg columns.
   **Show Stats** 會加上品質、PAB、Roll%、Base avg 欄位。
-- In WTS, only lines that link a Tradeable equipment held by the poster are shown.
-  WTS 只列出連到 Tradeable 裝備、且裝備仍在發文者手上的行。
 - **Export / Import** (top right of the results tab) saves the search conditions as one line of text, to keep or to share;
   pasting it with Import restores the same conditions and searches.
   結果分頁右上角的 **Export／Import** 把搜尋條件存成一行文字，可自己保存或分享；用 Import 貼上即還原同樣的條件並搜尋。
@@ -105,6 +110,39 @@ It only activates on the WTS (77) and Isekai Trade (90) boards. WTB is not suppo
 
 Your settings and databases stay in your browser. The script does not read or change the original SmartSearch's data.
 設定與資料庫都只存在你的瀏覽器裡；本腳本不會讀取或修改原版 SmartSearch 的資料。
+
+## Current Filtering Rules / 當前過濾條件
+
+- **Database collection (server-side) / 後端資料庫收錄**：
+  - Boards crawled: **WTS** and **Isekai Trade** only (WTB is not supported). Only threads visible in each board's default forum view are crawled; `Moved:` redirects and deleted/unavailable threads are skipped.
+    收錄版塊：僅爬 **WTS** 與 **Isekai Trade**（WTB 暫不支援），僅抓取各版塊預設視圖看得到的討論串，並略過 `Moved:` 移串重導向與失效討論串。
+  - Posts crawled: up to **post #20** (page 1) per thread, **thread starter (OP) posts only**. Quotes, edit notices, and non-HentaiVerse links are stripped. Certain non-listing utility/log posts from automated shops (exchange shop system info #20, rental shop warning log #8, and auction shop blacklist announcements) are also skipped.
+    收錄樓層：每串最多爬到第 **20** 樓（第 1 頁）且**僅保留樓主（OP）貼文**，移除引用區塊、編輯註記與非 HV 連結，並略過特定自動化店家的非商品公告／紀錄樓層（交換店 #20、租借店 #8、拍賣店黑名單公告）。
+  - Equipment lookups: struck-out items and main-world items with EID below **67180000** (pre-0.82) are not queried on HentaiVerse (Isekai equipment has no minimum EID). Valid items are re-checked every 5-9 days (or when linked by a new poster); destroyed or invalid-key items (**No such item**) are not re-checked unless the link key changes.
+    裝備查詢：已被刪除線劃掉的裝備與主世界低於 **67180000**（0.82 前）的裝備不向 HentaiVerse 查詢（異世界不限最低 EID）。有效裝備每 5～9 天重查一次（或有新發文者連結時立即重查）；已銷毀或 key 錯誤的裝備（**No such item**）不重查，除非貼文更換 key。
+  - Pinned threads, locked threads, and all posters are kept in the database so you can control exclusions locally in Settings.
+    置頂串、鎖定串與所有發文者皆保留在資料庫中，交由玩家於設定面板自行決定是否排除。
+- **Automatic equipment-for-sale rules / 待售裝備自動過濾規則** (applies to both **WTS** and **Isekai Trade** / 同時套用於 **WTS** 與 **Isekai Trade**)：
+  - Must include a valid HentaiVerse equipment link: plain-text lines without an equipment link are hidden.
+    須包含有效的 HentaiVerse 裝備連結：不含裝備連結的純文字行會被隱藏。
+  - Must be **Tradeable**: only equipment in the database with a numeric level or **Unassigned** (and a matching link key) is shown. **Soulbound**, **Untradeable**, **No such item**, uncached equipment, and mismatched keys are hidden.
+    須為 **Tradeable**：僅顯示資料庫中為數字等級或 **Unassigned** 且連結 key 相符的裝備；**Soulbound**、**Untradeable**、**No such item**、尚未快取及 key 不符的裝備都會隱藏。
+  - Must be **held by the thread starter**: once the server checks the equipment's current owner, items no longer held by the poster (e.g. already sold or transferred) are hidden (reflected after the next 5-9 day re-check; items not yet ownership-checked remain visible until checked).
+    須**由樓主持有**：伺服器檢查過持有者後，若裝備已不在發文者手上（如已售出或轉移）會被隱藏（於下次 5～9 天重查後反映；尚未檢查持有者的舊列暫時照常顯示）。
+- **Default client-side filters / 預設用戶端過濾條件** (active by default, configurable / 預設啟用，可於設定調整)：
+  - **Exclude Pinned Threads**: enabled by default in Settings.
+    **排除置頂討論串**：設定中預設開啟。
+  - **Struck-out lines**: hidden by default (enable **Show Strikeouts** in Settings to display them).
+    **刪除線行**：預設隱藏（可在設定開啟 **顯示被 `[s]` 刪除線劃掉的裝備**）。
+  - **Lowest EID**: defaults to **67180000** on WTS, hiding equipment with a lower EID (not applied on Isekai Trade).
+    **最低 EID**：WTS 預設為 **67180000**，隱藏低於此編號的裝備（Isekai Trade 不套用）。
+  - **Empty keyword**: leaving the keyword box empty lists only lines containing an equipment link; non-empty keywords require at least 3 characters.
+    **空白關鍵字**：關鍵字留空時列出所有含裝備連結的項目；輸入非空關鍵字則至少須 3 個字元。
+- **Optional filters / 可選過濾條件** (in Settings and the search page / 於設定面板與搜尋頁調整)：
+  - Settings: **Hide Locked Threads** (off by default) and **Excluded Poster UIDs / Names** (empty by default).
+    設定面板：**隱藏已鎖定的討論串**（預設關閉）與**排除特定發文者（UID／名稱）**（預設空白）。
+  - Search page: per-thread / per-post **Ignore** (kept across Full Rebuild updates), **Thread title** filter (`Includes` / `Excludes`), **Price** range (hides lines without a parseable price), and **Equipment filters** (Quality, numeric Level range excluding `Unassigned`, Roll% range, plus Category, Type, Prefix, Suffix, Slot, and Primary attributes). Multiple picks within one section match any of them (`OR`), except **Primary attributes** which requires all picked stats (`AND`); different sections must all match (`AND`). When any equipment-attribute filter is active, lines without cached equipment data are hidden.
+    搜尋頁：單串／單篇 **忽略**（完全重建更新後仍保留）、**討論串標題**篩選（包含／排除）、**價格**區間（無可解析價格的行會隱藏）與**裝備篩選**（品質、數字等級區間〔不含 `Unassigned`〕、Roll% 區間、分類、類型、前綴、後綴、部位、主要屬性）。同一區塊多選為任一符合（`OR`），唯有**主要屬性**須全部具備（`AND`），不同區塊之間須全部符合（`AND`）；啟用任一裝備屬性條件時，無快取裝備資料的行會隱藏。
 
 ## Credits / 致謝
 
