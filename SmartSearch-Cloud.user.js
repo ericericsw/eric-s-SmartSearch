@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     3.8.1
+// @version     3.8.2
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.1';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.2';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -750,9 +750,13 @@ var lowestEid = lastStorage.lowestEid || '67180000';
 var include = 0;
 
 if (isSearchPage) {
-  // Replace the forum's 404 page. The bar below keeps Update Database / Settings / Manage Database; the search
-  // controls are built under it by startSearchPage() once every declaration has run.
-  document.head.innerHTML = '';
+  // Replace the forum's 404 page while preserving <style> tags injected into <head> by other userscripts
+  // (e.g. Percentage Ranges running at document-end via GM_addStyle, SMS-USR-099).
+  if (document.head) {
+    [].slice.call(document.head.children).forEach(function(el) {
+      if (el.tagName !== 'STYLE') el.remove();
+    });
+  }
   document.body.innerHTML = '';
   var boardBar = document.body.appendChild(document.createElement('div'));
   boardBar.className = 'ipbtable';
