@@ -16,7 +16,7 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 - _None yet_
 
 ### Fixed
-- _None yet_
+- The auction bid button now recognises item IDs with a world prefix: `P004Sta01` (main world, new sessions) and `I004Sta01` (Isekai).
 
 ---
 
