@@ -10,13 +10,18 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 ## [Unreleased]
 
 ### Added
-- _None yet_
+- **Mode switcher on `/smartsearch-cloud`** separating **For Sale** (`WTS` / `ISK`) from **Auction History** (`?mode=auction`, keeping a top **Board: All / WTS / ISK** switcher defaulting to **All** and synced with the world filter).
+- **Dual-track Auction History price lookup** (`?mode=auction`): searches the compressed local Auction History database (`SmartSearchCloudDb_AUC`, downloaded from GitHub Releases or imported locally via **Import DB**) by default with zero API requests, and offers an opt-in **Online Query** toggle to query AmyBotV2 (`hvdata.gisadan.dev`) and HVEquipAuction OpenData live APIs directly (including automatic sub-query decomposition and deduplication when selecting multiple weapons, categories, affixes, or slots in **Equipment filter**). Displays historical winning bids (date, source, thread link, equipment link, winning price) with custom **Date range** (`From`–`To`) filtering, name-based Equipment filter (with **Primary attributes** shown greyed-out/locked since auction history does not store equipment stats), and price summary statistics (median, P25–P75, min–max, latest).
+- **Batched rendering in For Sale mode**: large result sets now render the first **500** rows by default (after full filtering and sorting across all matches) with **Load more (+500)** and **Show all** controls for dramatically faster search rendering.
 
 ### Changed
-- _None yet_
+- **Ended / closed threads in For Sale results** now use a subtle muted grey row highlight with dimmed text and a struck-through thread title (replacing the stark white background) plus a compact color legend above the table explaining ended and old-post row highlights.
 
 ### Fixed
 - The auction bid button now recognises item IDs with a world prefix: `P004Sta01` (main world, new sessions) and `I004Sta01` (Isekai).
+
+### Credits
+- Special thanks to [프레이](https://forums.e-hentai.org/index.php?showuser=3950842) for providing the online API and source code that enabled us to build the Auction History lookup feature quickly.
 
 ---
 
