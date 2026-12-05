@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     3.8.3
+// @version     4.0.0
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -19,12 +19,17 @@
 // @connect     objects.githubusercontent.com
 // @connect     release-assets.githubusercontent.com
 // @connect     raw.githubusercontent.com
+// @connect     hvdata.gisadan.dev
 // @updateURL   https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/main/SmartSearch-Cloud.user.js
 // @downloadURL https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/main/SmartSearch-Cloud.user.js
 // ==/UserScript==
 
+// Credits & Acknowledgements:
+// - Original HV SmartSearch: Superlatanium, nekolor
+// - Auction History online API & reference source code: 프레이 (https://forums.e-hentai.org/index.php?showuser=3950842)
+
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '3.8.3';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.0.0';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -44,7 +49,7 @@ const DEFAULT_SETTINGS = {
   hideLocked: false,
   language: 'en', // interface language: 'en' (default) or 'zh' (SMS-USR-087)
   priorityShops: [], // [{ displayName, uid }]: their lines are listed first, in this order (SMS-USR-088)
-  forumVersions: { '77': '', '90': '' }
+  forumVersions: { '77': '', '90': '', 'AUC': '' }
 };
 
 // Interface languages (SMS-USR-087). English is the default.
@@ -399,7 +404,74 @@ var I18N_ZH = {
   'the Cheetah': '獵豹',
   'the Fox': '狐狸',
   'the Owl': '貓頭鷹',
-  'the Turtle': '烏龜'
+  'the Turtle': '烏龜',
+  // auction history dual-track mode (Local DB default + opt-in Online Query, SMS-USR-101)
+  'Mode: ': '模式：',
+  'For Sale': '待售裝備',
+  'Auction History': '拍賣歷史',
+  'Open the Auction History price lookup mode': '開啟拍賣歷史查價模式',
+  'Online Query': '線上查詢',
+  'Default: search the local Auction History DB (zero API calls). Tick to query live APIs directly.': '預設從本地拍賣歷史資料庫搜尋（不呼叫 API）；勾選後才會直接呼叫即時 API 查詢。',
+  'Update Auction DB ({0})': '更新拍賣資料庫（{0}）',
+  'Click to download the compressed Auction History database from GitHub Releases': '點擊從 GitHub Releases 下載壓縮版拍賣歷史資料庫',
+  'Auction History is not in the latest database release {0}': '最新的資料庫發布 {0} 中沒有拍賣歷史',
+  'Refusing empty Auction History snapshot ({0} has 0 records; keeping {1} local records)': '不接受空的拍賣歷史資料（{0} 沒有紀錄；保留本機 {1} 筆紀錄）',
+  'Update complete ✓ ({0} records, {1})': '更新完成 ✓（{0} 筆紀錄，{1}）',
+  'Auction History DB is not downloaded yet. Click "Update Auction DB" above to download, or tick "Online Query" to search live APIs.': '尚未下載拍賣歷史資料庫。請點擊上方「更新拍賣資料庫」下載，或勾選「線上查詢」改用即時 API。',
+  'Local DB ({0} records, {1} threads)': '本地資料庫（{0} 筆紀錄，{1} 個討論串）',
+  'Online Query (Live API)': '線上查詢（即時 API）',
+  'All': '全部',
+  'All worlds': '全部世界',
+  'Main': '主世界',
+  'Isekai': '異世界',
+  'All sources': '全部來源',
+  'All time': '全部時間',
+  'Last 30 days': '近 30 天',
+  'Last 90 days': '近 90 天',
+  'Last 180 days': '近 180 天',
+  'Last 1 year': '近 1 年',
+  'Last 2 years': '近 2 年',
+  'Sort: date (newest)': '排序：日期（新到舊）',
+  'Date: oldest first': '日期：舊到新',
+  'Quality: high to low': '品質：高到低',
+  'Date': '日期',
+  'Source': '來源',
+  'Equipment': '裝備',
+  'Median': '中位數',
+  'Min–Max': '最低–最高',
+  'Latest': '最近得標',
+  '(+{0} sealed-bid floor ≥ excluded from median)': '（另含 {0} 筆密封標下限 ≥，未計入中位數）',
+  '2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction': '第一價格密封標的第 2 高有效出價（成交價下限 ≥）',
+  'Showing {0} of {1} results': '顯示前 {0} 筆，共 {1} 筆結果',
+  'Load more (+{0})': '載入更多（+{0}）',
+  'Show all ({0})': '顯示全部（{0}）',
+  'No matching auction records.': '沒有符合條件的拍賣歷史紀錄。',
+  'Filter thread title...': '篩選討論串標題…',
+  'Querying live APIs...': '正在查詢即時 API…',
+  'Query is too broad for full history: enter a keyword, pick Quality / Equipment filter, or narrow Source / Date range.': '查詢範圍過廣：請輸入關鍵字、選擇品質／裝備篩選條件，或縮小來源／時間範圍後再搜尋。',
+  'Some sources failed: {0}': '部分來源查詢失敗：{0}',
+  'All sources failed: {0}': '所有來源查詢失敗：{0}',
+  'Price min cannot be greater than price max': '最低價格不可大於最高價格',
+  'Keyword, e.g. pha elem': '關鍵字，例如 pha elem',
+  'Forum Auction records are only available in Local DB mode. Untick "Online Query" to search them.': '論壇自爬拍賣紀錄僅提供於本地資料庫模式。請取消勾選「線上查詢」以搜尋本地資料庫。',
+  'Import DB': '匯入資料庫',
+  'Import a local SmartSearch_auction.json or .json.gz file into browser IndexedDB': '從本機匯入 SmartSearch_auction.json 或 .json.gz 至瀏覽器 IndexedDB',
+  'Imported ✓ ({0} records)': '已匯入 ✓（{0} 筆）',
+  'Import failed: {0}': '匯入失敗：{0}',
+  'Browser does not support gzip decompression; please import the plain .json file.': '此瀏覽器不支援 gzip 解壓縮，請改匯入未壓縮的 .json 檔案。',
+  'Date range': '時間範圍',
+  'Custom range': '自訂範圍',
+  'Start date (UTC)': '起始日期（UTC）',
+  'End date (UTC)': '結束日期（UTC）',
+  'Start date cannot be after end date': '起始日期不可晚於結束日期',
+  'Querying live APIs ({0}/{1})...': '正在查詢即時 API（{0}/{1}）…',
+  '{0} sub-queries': '{0} 組子查詢',
+  '{0}/{1} sub-queries failed: {2}': '{0}/{1} 組子查詢失敗：{2}',
+  'Too many Online Query combinations ({0}, max {1}): narrow Equipment filter / Date range, or untick "Online Query" to search the Local DB.': '線上查詢拆解組合過多（需要 {0} 組，上限 {1} 組）：請縮小裝備篩選或時間範圍，或取消勾選「線上查詢」改查本地資料庫。',
+  'Not available in Auction History (equipment stats are not stored)': '拍賣歷史無法使用（不保存裝備素質）',
+  'Ended / closed thread': '已結束／關閉的討論串',
+  'Older than {0} days': '超過 {0} 天的舊貼文',
+  'Credits: Based on HV SmartSearch by Superlatanium & nekolor. Special thanks to {0} for providing the online API and source code for Auction History.': '貢獻致謝：改寫自 Superlatanium 與 nekolor 之 HV SmartSearch；特別感謝 {0} 提供線上 API 與原始碼，協助快速完成拍賣歷史查詢功能。'
 };
 
 // English text -> the chosen language's text, with {0}, {1} ... replaced by the following arguments (SMS-USR-087)
@@ -513,7 +585,8 @@ function buildContactRequests(thread, eid, equipName, priceText, lineText) {
   var text = String(lineText || '');
   if (isShopThread(thread, AUCTION_SHOP)) {
     // Bids go by MoogleMail with the official item ID (AUC-CMD-100); forum replies are not taken (I-AUC-333)
-    var itemId = text.match(/\b(\d{3}[A-Za-z]{3}\d{2,})\b/);
+    // World prefix: P (main world, D-624), I (Isekai); older main-world IDs have none
+    var itemId = text.match(/\b([IiPp]?\d{3}[A-Za-z]{3}\d{2,})\b/);
     return {
       mm: itemId ? { kind: 'mm', recipient: AUCTION_SHOP.name, subject: 'Auction Bid', body: itemId[1] + ' start' }
         : { locked: 'No auction item ID (like 001Sta01) on this line yet' },
@@ -610,6 +683,35 @@ if (/[?&]act=post\b/i.test(window.location.search)) {
 // default). Same origin as the boards, so it reads the same databases and settings.
 var SEARCH_PAGE_PATH = '/smartsearch-cloud';
 var isSearchPage = /^\/smartsearch-cloud\/?$/i.test(window.location.pathname);
+var isAuctionHistoryPage = isSearchPage && (/[?&]mode=auction(?:&|$)/i.test(window.location.search) || /[?&]f=(?:AUC|AUCTION)(?:&|$)/i.test(window.location.search));
+var AUCTION_DB_NAME = 'SmartSearchCloudDb_AUC';
+var AMYBOT_API_BASE = 'https://hvdata.gisadan.dev';
+var OPENDATA_RAW_BASE = 'https://raw.githubusercontent.com/ericericsw/EquipAuction_OpenData/main';
+var AUCTION_SOURCE_LABELS = {
+  sirius: "Noni & Friends' DIY",
+  lisieuxing: 'Lisieuxing',
+  ngnlayy: 'ngnlAYY',
+  hvea: 'HVEquipAuction',
+  super: 'Super',
+  kedama: 'Kedama',
+  misc: 'Misc',
+  forum: 'Forum Auction'
+};
+// Frozen historical AmyBot sources: skip them automatically when min_date is strictly newer
+var AMYBOT_SOURCE_MAX_TS = {
+  kedama: 1599868800, // 2020-09-11 UTC
+  super: 1780790400   // 2026-06-07 UTC
+};
+// Sources with known start date: skip when maxTs is strictly older
+var AMYBOT_SOURCE_MIN_TS = {
+  sirius: 1780272000  // 2026-06-01 UTC
+};
+var LIVE_API_AUCTION_SOURCES = ['sirius', 'super', 'kedama', 'misc', 'hvea'];
+var AUCTION_INCOMPLETE_GRACE_SEC = 7 * 86400;
+var MAX_AMYBOT_SUBQUERIES = 16;
+var MAX_AMYBOT_QUALITY_FANOUT = 6;
+var AMYBOT_QUERY_CONCURRENCY = 4;
+var FOR_SALE_BATCH_SIZE = 500;
 
 // ?f= value -> board id: 'ISK' or '90' is ISK, anything else WTS
 function searchPageForum(query) {
@@ -624,6 +726,52 @@ function searchPageUrl(forumId, keyword, useRegEx, runNow) {
   if (!runNow) return url;
   return url + '#q=' + encodeURIComponent(keyword || '') + (useRegEx ? '&re=1' : '') + '&run=1';
 }
+
+// Auction History ?b= / ?f= board selector: 'all' (default), '77' (WTS / Main), or '90' (ISK / Isekai)
+function auctionPageBoard(query) {
+  var q = String(query || '');
+  var m = q.match(/[?&]b=([^&#]*)/i);
+  var raw = m ? decodeURIComponent(m[1]).trim().toUpperCase() : '';
+  if (!raw) {
+    var mf = q.match(/[?&]f=([^&#]*)/i);
+    var fVal = mf ? decodeURIComponent(mf[1]).trim().toUpperCase() : '';
+    if (fVal === 'WTS' || fVal === '77' || fVal === 'ISK' || fVal === '90') raw = fVal;
+  }
+  if (raw === 'WTS' || raw === '77' || raw === 'MAIN') return '77';
+  if (raw === 'ISK' || raw === '90' || raw === 'ISEKAI') return '90';
+  return 'all';
+}
+
+function auctionBoardToWorld(boardKey) {
+  if (boardKey === '77') return 'main';
+  if (boardKey === '90') return 'isekai';
+  return '';
+}
+
+function worldToAuctionBoard(worldVal) {
+  if (worldVal === 'main') return '77';
+  if (worldVal === 'isekai') return '90';
+  return 'all';
+}
+
+// Address of the Auction History mode (SMS-USR-101); defaults to All boards (?mode=auction)
+function auctionHistoryUrl(params, boardKey) {
+  var url = window.location.origin + SEARCH_PAGE_PATH + '?mode=auction';
+  if (boardKey === '77' || boardKey === '90') {
+    url += '&b=' + FORUM_LABELS[boardKey];
+  }
+  if (!params || typeof params !== 'object') return url;
+  var pairs = [];
+  Object.keys(params).forEach(function(k) {
+    var v = params[k];
+    if (v !== undefined && v !== null && String(v) !== '') {
+      pairs.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
+    }
+  });
+  return pairs.length ? url + '#' + pairs.join('&') : url;
+}
+
+var auctionBoard = isAuctionHistoryPage ? auctionPageBoard(window.location.search) : 'all';
 
 var forumMatch = isSearchPage ? [null, searchPageForum(window.location.search)] : window.location.href.match(/showforum=(\d+)/);
 if (!forumMatch || (forumMatch[1] !== '77' && forumMatch[1] !== '90'))
@@ -640,8 +788,9 @@ try {
     GM_registerMenuCommand(tl('⚙️ Settings'), function() {
       openSettingsModal();
     });
-    GM_registerMenuCommand(tl('🔄 Update {0} Database', forumLabel), function() {
-      updateCurrentForumDatabase();
+    GM_registerMenuCommand(tl('🔄 Update {0} Database', isAuctionHistoryPage ? tl('Auction History') : forumLabel), function() {
+      if (isAuctionHistoryPage) updateAuctionHistoryDatabase();
+      else updateCurrentForumDatabase();
     });
   }
 } catch (e) {}
@@ -707,6 +856,18 @@ function isAllowedHvUrl(url) {
   }
 }
 
+function isAllowedForumUrl(url) {
+  try {
+    var parsed = new URL(String(url || '').trim());
+    var proto = parsed.protocol.toLowerCase();
+    if (proto !== 'http:' && proto !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return parsed.hostname.toLowerCase() === 'forums.e-hentai.org';
+  } catch (e) {
+    return false;
+  }
+}
+
 function appendSafePostLine(doc, container, line, startsWithStrike) {
   if (startsWithStrike && line.indexOf('[s]') !== 0) {
     container.appendChild(doc.createTextNode('[s]'));
@@ -749,6 +910,27 @@ var recentSearches = Array.isArray(lastStorage.recentSearches) ? lastStorage.rec
 var lowestEid = lastStorage.lowestEid || '67180000';
 var include = 0;
 
+var aucBoardLinks = {};
+var forSaleModeLinkEl = null;
+
+function renderAuctionBoardSelection(boardKey) {
+  auctionBoard = (boardKey === '77' || boardKey === '90') ? boardKey : 'all';
+  Object.keys(aucBoardLinks).forEach(function(k) {
+    var el = aucBoardLinks[k];
+    if (!el) return;
+    if (k === auctionBoard) {
+      el.style.cssText = 'margin-right:6px; padding:1px 6px; background:#2f5866; color:#fff; border-radius:3px; text-decoration:none; cursor:default;';
+      el.setAttribute('aria-current', 'page');
+    } else {
+      el.style.cssText = 'margin-right:6px; text-decoration:underline; cursor:pointer;';
+      el.removeAttribute('aria-current');
+    }
+  });
+  if (forSaleModeLinkEl) {
+    forSaleModeLinkEl.href = searchPageUrl(auctionBoard === '90' ? '90' : '77', '', false, false);
+  }
+}
+
 if (isSearchPage) {
   // Replace the forum's 404 page while preserving <style> tags injected into <head> by other userscripts
   // (e.g. Percentage Ranges running at document-end via GM_addStyle, SMS-USR-099).
@@ -760,15 +942,52 @@ if (isSearchPage) {
   document.body.innerHTML = '';
   var boardBar = document.body.appendChild(document.createElement('div'));
   boardBar.className = 'ipbtable';
-  boardBar.style.cssText = 'text-align:left; margin:4px 2px 6px 2px; font:bold 14px arial; color:#23404a;';
-  boardBar.appendChild(document.createTextNode('SmartSearch-Cloud — ' + tl('Board: ')));
-  Object.keys(FORUM_LABELS).forEach(function(id) {
-    var link = boardBar.appendChild(document.createElement(id === forum ? 'span' : 'a'));
-    link.textContent = FORUM_LABELS[id];
-    link.style.marginRight = '10px';
-    if (id === forum) link.style.cssText = 'margin-right:10px; padding:1px 6px; background:#2f5866; color:#fff; border-radius:3px;';
-    else link.href = searchPageUrl(id, '', false, false);
-  });
+  boardBar.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:6px; text-align:left; margin:4px 2px 6px 2px; font:bold 14px arial; color:#23404a;';
+  boardBar.appendChild(document.createTextNode('SmartSearch-Cloud — ' + tl('Mode: ')));
+
+  var modePillStyle = 'padding:2px 8px; background:#2f5866; color:#fff; border-radius:3px;';
+  var modeLinkStyle = 'padding:2px 8px; border:1px solid #2f5866; color:#2f5866; border-radius:3px; text-decoration:none; background:#fff;';
+  var forSaleModeEl = boardBar.appendChild(document.createElement(isAuctionHistoryPage ? 'a' : 'span'));
+  forSaleModeEl.textContent = tl('For Sale');
+  forSaleModeEl.style.cssText = isAuctionHistoryPage ? modeLinkStyle : modePillStyle;
+  if (isAuctionHistoryPage) {
+    forSaleModeLinkEl = forSaleModeEl;
+    forSaleModeEl.href = searchPageUrl(auctionBoard === '90' ? '90' : '77', '', false, false);
+  }
+
+  var auctionModeEl = boardBar.appendChild(document.createElement(isAuctionHistoryPage ? 'span' : 'a'));
+  auctionModeEl.textContent = tl('Auction History');
+  auctionModeEl.style.cssText = isAuctionHistoryPage ? modePillStyle : modeLinkStyle;
+  if (!isAuctionHistoryPage) auctionModeEl.href = auctionHistoryUrl();
+
+  var sep = boardBar.appendChild(document.createElement('span'));
+  sep.textContent = '|';
+  sep.style.cssText = 'color:#9fb8bd; margin:0 4px;';
+  boardBar.appendChild(document.createTextNode(tl('Board: ')));
+
+  if (!isAuctionHistoryPage) {
+    Object.keys(FORUM_LABELS).forEach(function(id) {
+      var link = boardBar.appendChild(document.createElement(id === forum ? 'span' : 'a'));
+      link.textContent = FORUM_LABELS[id];
+      link.style.marginRight = '6px';
+      if (id === forum) link.style.cssText = 'margin-right:6px; padding:1px 6px; background:#2f5866; color:#fff; border-radius:3px;';
+      else link.href = searchPageUrl(id, '', false, false);
+    });
+  } else {
+    [
+      ['all', tl('All')],
+      ['77', FORUM_LABELS['77']],
+      ['90', FORUM_LABELS['90']]
+    ].forEach(function(pair) {
+      var bKey = pair[0];
+      var link = boardBar.appendChild(document.createElement('a'));
+      link.textContent = pair[1];
+      link.href = auctionHistoryUrl(null, bKey);
+      link.dataset.aucBoard = bKey;
+      aucBoardLinks[bKey] = link;
+    });
+    renderAuctionBoardSelection(auctionBoard);
+  }
 }
 
 var headTable = document.querySelector('.ipbtable');
@@ -1487,9 +1706,21 @@ openSearchWindowBtn.addEventListener('click', function() {
   openSearchTab(false);
 });
 
-// On the search page the keyword box and the two entry buttons live in the search controls instead
+var auctionHistoryBtn = searchDiv.appendChild(document.createElement('button'));
+auctionHistoryBtn.textContent = tl('Auction History');
+auctionHistoryBtn.style.marginLeft = '10px';
+auctionHistoryBtn.title = tl('Open the Auction History price lookup mode');
+auctionHistoryBtn.addEventListener('click', function() {
+  win.open(auctionHistoryUrl(), '_blank');
+});
+
+// On the search page the keyword box and the entry buttons live in the search controls instead;
+// in Auction History mode the entire For Sale database toolbar is hidden for complete mode separation.
 if (isSearchPage) {
-  [useRE, input, forumHelpBtn, search, openSearchWindowBtn].forEach(function(el) { el.style.display = 'none'; });
+  [useRE, input, forumHelpBtn, search, openSearchWindowBtn, auctionHistoryBtn].forEach(function(el) { el.style.display = 'none'; });
+}
+if (isAuctionHistoryPage) {
+  searchDiv.style.display = 'none';
 }
 
 function openSearchTab(runNow) {
@@ -1580,7 +1811,10 @@ td {padding:0 10px; overflow:hidden; white-space:nowrap;}
 .ssFoldCount {margin-left:3px; font-size:11px; color:#2f5866; font-weight:bold; cursor:pointer; vertical-align:middle;}
 tr.ssFolded {display:none;}
 .warn {background:#fdb;}
-.ended {background:#fff;}
+.ended {background:#e2e7ea; color:#5c6f78;}
+.ended td:nth-child(3) a {text-decoration:line-through; color:#5c6f78;}
+.ssLegend {display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:14px; margin:6px 0 -10px 0; font-size:12px; color:#4b6870;}
+.ssLegendSwatch {display:inline-block; width:12px; height:12px; border:1px solid #7a8d94; border-radius:2px; vertical-align:-2px; margin-right:4px;}
 
 .ignoredDiv {text-align:center; background:white; width:95%; border:3px solid black; padding:20px; margin-bottom:100px;}
 .ignoredDiv td:nth-child(1) {width:70px;}
@@ -1592,6 +1826,7 @@ a:visited {color:#c06}
 .ssBar {position:sticky; top:0; z-index:20; text-align:left; background:#DFEBED; border-bottom:1px solid #9fb8bd; padding:6px 2px 8px 2px; margin:0 0 12px 0; font-size:13px; color:#23404a;}
 .ssBarRow {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:3px 0;}
 .ssBar input[type='text'] {padding:5px 8px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; font-size:13px;}
+.ssBar input[type='date'] {padding:3px 6px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; font-size:12px; color:#23404a;}
 .ssBar .ssNum {width:70px;}
 .ssBar .ssKeyword {width:260px;}
 .ssBar select {padding:4px 6px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; font-size:13px;}
@@ -1621,6 +1856,7 @@ a:visited {color:#c06}
 .ssShare {text-align:left; margin:6px 0; padding:6px 10px; border:1px solid #9fb8bd; border-radius:3px; background:#f4f9fa; font-size:12px;}
 .ssShare textarea {width:100%; box-sizing:border-box; font-family:monospace; font-size:12px; margin:4px 0;}
 .ssShareFoot {display:flex; align-items:center; gap:8px;}
+.ssPager {margin:14px 0 28px 0; display:flex; align-items:center; justify-content:center; gap:10px; font-size:13px; color:#23404a;}
 `;
     w.document.head.appendChild(w.document.createElement('style')).innerHTML = cssSource;
   }
@@ -2017,53 +2253,19 @@ a:visited {color:#c06}
     var navText = navStrip ? navStrip.textContent + ':\n' : ''; // the search page has no forum nav strip
     resultsDiv.appendChild(w.document.createElement('h3')).textContent = navText + tl('{0} threads saved in {1} database', Object.keys(SmartSearch[forum]).length, forumLabel);
     var resultsCountDiv = resultsDiv.appendChild(w.document.createElement('div'));
+    var legendDiv = resultsDiv.appendChild(w.document.createElement('div'));
+    legendDiv.className = 'ssLegend';
+    [
+      ['#e2e7ea', tl('Ended / closed thread')],
+      ['#fdb', tl('Older than {0} days', daysAgoLimit)]
+    ].forEach(function(item) {
+      var seg = legendDiv.appendChild(w.document.createElement('span'));
+      var sw = seg.appendChild(w.document.createElement('span'));
+      sw.className = 'ssLegendSwatch';
+      sw.style.background = item[0];
+      seg.appendChild(w.document.createTextNode(item[1]));
+    });
     function resetStatsToggle() {} // stats are columns now (SMS-USR-069): sorting no longer has info rows to drop
-
-    function hide() {
-      var activeLowest = parseInt(lowestEidInput.value, 10);
-      if (isNaN(activeLowest)) {
-        filterEidResult.textContent = tl('lowestEid is not an integer');
-        return;
-      }
-      var hideEidCount = 0;
-      var hideTitleCount = 0;
-      var shownCount = 0;
-      [].forEach.call(table.getElementsByTagName('tr'), function(tr) {
-        if (tr.children[0].tagName === 'TH' || tr.className === 'info')
-          return;
-        tr.style.display = '';
-        var eid = parseInt(tr.children[3].textContent, 10);
-        // Plain-text lines without equipment URLs have empty eid (isNaN), so they are NEVER hidden by lowestEid
-        if (!isNaN(eid) && eid < activeLowest) {
-          tr.style.display = 'none';
-          hideEidCount++;
-        }
-        if (filterThreadInput.value) {
-          var filterVal = filterThreadInput.value.toLowerCase();
-          if (include === -1 && tr.children[2].textContent.toLowerCase().indexOf(filterVal) !== -1) {
-            tr.style.display = 'none';
-            hideTitleCount++;
-          } else if (include === 1 && tr.children[2].textContent.toLowerCase().indexOf(filterVal) === -1) {
-            tr.style.display = 'none';
-            hideTitleCount++;
-          }
-        }
-        if (tr.style.display !== 'none') shownCount++;
-      });
-      if (hideEidCount === 0)
-        filterEidResult.textContent = '';
-      else
-        filterEidResult.textContent = tl('{0} hidden', hideEidCount);
-      if (hideTitleCount === 0) {
-        filterThreadResult.textContent = tl('{0} hidden', 0);
-        filterThreadResult.style.visibility = 'hidden';
-      } else {
-        filterThreadResult.style.visibility = '';
-        filterThreadResult.textContent = tl('{0} hidden', hideTitleCount);
-      }
-      updateMatchCount(shownCount);
-    }
-
 
     var table = resultsDiv.appendChild(w.document.createElement('table'));
     table.className = 'main';
@@ -2072,8 +2274,26 @@ a:visited {color:#c06}
       '</th><th class="st">PAB</th><th class="st">Roll%</th><th class="st">Base avg</th><th>' + tl('Ignore') + '</th></tr>';
     resultsDiv.className = tabState.showStats ? 'showStats' : '';
     var tbody = table.appendChild(w.document.createElement('tbody'));
+    var pagerDiv = resultsDiv.appendChild(w.document.createElement('div'));
+    pagerDiv.className = 'ssPager';
     var now = Date.now();
-    var resultsCount = 0;
+
+    function ago(num) {
+      if (!num || isNaN(num) || num <= 0)
+        return [tl('Unknown'), true];
+      var daysAgo = Math.round((now - num) / (1000 * 3600 * 24));
+      if (daysAgo < 364) {
+        if (daysAgo < daysAgoLimit)
+          return [tl('{0} days ago', daysAgo), false];
+        else
+          return [tl('{0} days ago', daysAgo), true];
+      } else
+        return [tl('{0} years ago', Math.round(daysAgo / 36.5) / 10), 1];
+    }
+
+    // Collect lightweight row descriptors in pure JS first; DOM <tr> elements are built lazily in batches
+    // of FOR_SALE_BATCH_SIZE (500) after filtering and sorting across the full result set (SMS-USR-102).
+    var allEntries = [];
     Object.keys(SmartSearch[forum]).forEach(function(threadId) {
       if (threadId === 'ignored' || Object.keys(SmartSearch.ignored.threads).indexOf(threadId) !== -1)
         return;
@@ -2085,6 +2305,10 @@ a:visited {color:#c06}
       // Client-side pinned & UID exclusions from Settings (SMS-USR-050)
       if (isThreadExcludedBySettings(thread))
         return;
+
+      var threadPrio = priorityShopRank(thread, settings.priorityShops);
+      var threadOwner = shopOwnerKey(thread);
+      var threadTitleLower = String(thread.title || '').toLowerCase();
 
       thread.posts.forEach(function(post) {
         if (Object.keys(SmartSearch.ignored.posts).indexOf(post.postId) !== -1)
@@ -2108,119 +2332,170 @@ a:visited {color:#c06}
           }
           // WTS & Isekai Trade: equipment URL required, Tradeable only, held by the thread's poster (SMS-USR-067, 097)
           if (wtsRules && !passesWtsRules(line, thread, SmartSearch.savedEquips)) return;
-          if (filterActive) {
-            var lineEquip = getEquipFromLink(line);
-            var lineItem = lineEquip ? SmartSearch.savedEquips[lineEquip.eid] : null;
-            if (!matchEquipFilter(f, describeEquip(lineItem), parsePriceAmount(linePriceText(line)))) return;
-          }
-          resultsCount++;
-          var tr = tbody.appendChild(w.document.createElement('tr'));
-          tr.dataset.prio = String(priorityShopRank(thread, settings.priorityShops));
-          tr.dataset.owner = shopOwnerKey(thread);
-          tr.appendChild(w.document.createElement('td'));
-          tr.appendChild(w.document.createElement('td')).textContent = thread.opName;
-          var titleTd = tr.appendChild(w.document.createElement('td'));
-
-          const a = w.document.createElement('a');
-          a.href = 'https://forums.e-hentai.org/index.php?showtopic=' + threadId + '&view=findpost&p=' + post.postId;
-          a.textContent = thread.title;
-          a.onclick = linkClickPopup;
-          titleTd.appendChild(a);
-
-          titleTd.title = thread.title;
-          if (isEndedThreadTitle(thread.title))
-            tr.className = 'ended';
-          var eidTd = tr.appendChild(w.document.createElement('td'));
           var equip = getEquipFromLink(line);
-          if (equip && equip.eid)
-            eidTd.textContent = equip.eid;
+          var item = (equip && equip.eid && SmartSearch.savedEquips) ? SmartSearch.savedEquips[equip.eid] : null;
+          var desc = item ? describeEquip(item) : null;
           var priceText = linePriceText(line);
-          tr.appendChild(w.document.createElement('td')).textContent = priceText;
           var priceAmount = parsePriceAmount(priceText);
-          tr.dataset.price = priceAmount === null ? '' : String(priceAmount);
-          tr.appendChild(w.document.createElement('td'));
-
-          let itemEl = tr.appendChild(w.document.createElement('td'));
-          appendSafePostLine(w.document, itemEl, line, prevStartsWithS);
-
-          // WTB (SMS-USR-090): only lines that link an equipment
-          var wtbTd = tr.appendChild(w.document.createElement('td'));
-          if (equip && equip.eid) addContactButtons(wtbTd, threadId, thread, equip, priceText, line);
-
-          var warn1 = false;
-          var warn2 = false;
-          var agoObj = ago(thread.dateSaved);
-          tr.appendChild(w.document.createElement('td')).textContent = agoObj[0];
-          warn1 = agoObj[1];
-          agoObj = ago(post.lastEdited);
-          tr.dataset.edited = post.lastEdited;
-          tr.appendChild(w.document.createElement('td')).textContent = agoObj[0];
-          warn2 = agoObj[1];
-          if (warn1 || warn2)
-            tr.className = 'warn';
-          for (var sc = 0; sc < 4; sc++) tr.appendChild(w.document.createElement('td')).className = 'st';
-          var ignoreBtn = tr.appendChild(w.document.createElement('td')).appendChild(w.document.createElement('button'));
-          ignoreBtn.textContent = tl('Ignore');
-          ignoreBtn.addEventListener('click', function() {
-            makeIgnoreInterface(threadId, post, line);
+          if (filterActive && !matchEquipFilter(f, desc, priceAmount)) return;
+          var eidStr = (equip && equip.eid) ? String(equip.eid) : '';
+          var eidNum = eidStr ? parseInt(eidStr, 10) : NaN;
+          var avgVal = item ? parseFloat(item.avg) : NaN;
+          var qualIdx = desc ? EQUIP_QUALITIES.indexOf(desc.quality) : -1;
+          allEntries.push({
+            threadId: threadId,
+            thread: thread,
+            post: post,
+            line: line,
+            prevStartsWithS: prevStartsWithS,
+            equip: equip,
+            eidStr: eidStr,
+            eidNum: eidNum,
+            priceText: priceText,
+            priceAmount: priceAmount,
+            item: item,
+            levelRaw: item ? String(item.level || '') : '',
+            pct: desc ? desc.pct : null,
+            avg: isNaN(avgVal) ? null : avgVal,
+            qualRank: qualIdx === -1 ? null : EQUIP_QUALITIES.length - qualIdx,
+            edited: parseInt(post.lastEdited || 0, 10) || 0,
+            prio: threadPrio,
+            owner: threadOwner,
+            titleLower: threadTitleLower,
+            tr: null
           });
         });
       });
     });
-    resultsCountDiv.textContent = tl('{0} results', resultsCount);
-    hide();
+    resultsCountDiv.textContent = tl('{0} results', allEntries.length);
 
-    function refreshLevels() {
-      [].slice.call(tbody.children).forEach(function(tr) {
-        if (!tr.children || tr.children.length < 7 || tr.className === 'info') return;
-        var a = tr.children[6].getElementsByTagName('a');
-        if (a.length === 0)
-          return;
-        var equip = getEquipFromLink(a[0].href);
-        if (!equip)
-          return;
-        var item = SmartSearch.savedEquips && SmartSearch.savedEquips[equip.eid];
-        if (!item)
-          return;
-        tr.dataset.level = item.level || '';
-        tr.children[5].textContent = tl(item.level || '');
-        statCellTexts(item).forEach(function(text, i) {
+    var visibleEntries = [];
+    function filterVisibleEntries() {
+      visibleEntries = [];
+      var activeLowest = parseInt(lowestEidInput.value, 10);
+      if (isNaN(activeLowest)) {
+        filterEidResult.textContent = tl('lowestEid is not an integer');
+        visibleEntries = allEntries.slice();
+        updateMatchCount(visibleEntries.length);
+        return;
+      }
+      var hideEidCount = 0;
+      var hideTitleCount = 0;
+      var filterVal = filterThreadInput.value ? filterThreadInput.value.toLowerCase() : '';
+      for (var i = 0; i < allEntries.length; i++) {
+        var entry = allEntries[i];
+        var hidden = false;
+        // Plain-text lines without equipment URLs have empty eid (isNaN), so they are NEVER hidden by lowestEid
+        if (!isNaN(entry.eidNum) && entry.eidNum < activeLowest) {
+          hidden = true;
+          hideEidCount++;
+        }
+        if (filterVal) {
+          if (include === -1 && entry.titleLower.indexOf(filterVal) !== -1) {
+            hidden = true;
+            hideTitleCount++;
+          } else if (include === 1 && entry.titleLower.indexOf(filterVal) === -1) {
+            hidden = true;
+            hideTitleCount++;
+          }
+        }
+        if (!hidden) visibleEntries.push(entry);
+      }
+      if (hideEidCount === 0)
+        filterEidResult.textContent = '';
+      else
+        filterEidResult.textContent = tl('{0} hidden', hideEidCount);
+      if (hideTitleCount === 0) {
+        filterThreadResult.textContent = tl('{0} hidden', 0);
+        filterThreadResult.style.visibility = 'hidden';
+      } else {
+        filterThreadResult.style.visibility = '';
+        filterThreadResult.textContent = tl('{0} hidden', hideTitleCount);
+      }
+      updateMatchCount(visibleEntries.length);
+    }
+    filterVisibleEntries();
+
+    function buildRowElement(entry) {
+      if (entry.tr) return entry.tr;
+      var threadId = entry.threadId;
+      var thread = entry.thread;
+      var post = entry.post;
+      var tr = w.document.createElement('tr');
+      tr.dataset.prio = String(entry.prio);
+      tr.dataset.owner = entry.owner;
+      tr.appendChild(w.document.createElement('td'));
+      tr.appendChild(w.document.createElement('td')).textContent = thread.opName;
+      var titleTd = tr.appendChild(w.document.createElement('td'));
+
+      const a = w.document.createElement('a');
+      a.href = 'https://forums.e-hentai.org/index.php?showtopic=' + threadId + '&view=findpost&p=' + post.postId;
+      a.textContent = thread.title;
+      a.onclick = linkClickPopup;
+      titleTd.appendChild(a);
+
+      titleTd.title = thread.title;
+      if (isEndedThreadTitle(thread.title))
+        tr.className = 'ended';
+      var eidTd = tr.appendChild(w.document.createElement('td'));
+      if (entry.eidStr)
+        eidTd.textContent = entry.eidStr;
+      tr.appendChild(w.document.createElement('td')).textContent = entry.priceText;
+      tr.dataset.price = entry.priceAmount === null ? '' : String(entry.priceAmount);
+      var levelTd = tr.appendChild(w.document.createElement('td'));
+      if (entry.item) {
+        tr.dataset.level = entry.levelRaw;
+        levelTd.textContent = tl(entry.levelRaw);
+      }
+
+      let itemEl = tr.appendChild(w.document.createElement('td'));
+      appendSafePostLine(w.document, itemEl, entry.line, entry.prevStartsWithS);
+
+      // WTB (SMS-USR-090): only lines that link an equipment
+      var wtbTd = tr.appendChild(w.document.createElement('td'));
+      if (entry.equip && entry.equip.eid) addContactButtons(wtbTd, threadId, thread, entry.equip, entry.priceText, entry.line);
+
+      var warn1 = false;
+      var warn2 = false;
+      var agoObj = ago(thread.dateSaved);
+      tr.appendChild(w.document.createElement('td')).textContent = agoObj[0];
+      warn1 = agoObj[1];
+      agoObj = ago(post.lastEdited);
+      tr.dataset.edited = post.lastEdited;
+      tr.appendChild(w.document.createElement('td')).textContent = agoObj[0];
+      warn2 = agoObj[1];
+      if (warn1 || warn2)
+        tr.className = 'warn';
+      for (var sc = 0; sc < 4; sc++) tr.appendChild(w.document.createElement('td')).className = 'st';
+      if (entry.item) {
+        statCellTexts(entry.item).forEach(function(text, i) {
           if (tr.children[10 + i]) tr.children[10 + i].textContent = text;
         });
+      }
+      var ignoreBtn = tr.appendChild(w.document.createElement('td')).appendChild(w.document.createElement('button'));
+      ignoreBtn.textContent = tl('Ignore');
+      ignoreBtn.addEventListener('click', function() {
+        makeIgnoreInterface(threadId, post, entry.line);
       });
-    }
-
-    refreshLevels();
-
-    function ago(num) {
-      if (!num || isNaN(num) || num <= 0)
-        return [tl('Unknown'), true];
-      var daysAgo = Math.round((now - num) / (1000 * 3600 * 24));
-      if (daysAgo < 364) {
-        if (daysAgo < daysAgoLimit)
-          return [tl('{0} days ago', daysAgo), false];
-        else
-          return [tl('{0} days ago', daysAgo), true];
-      } else
-        return [tl('{0} years ago', Math.round(daysAgo / 36.5) / 10), 1];
+      entry.tr = tr;
+      return tr;
     }
 
     // Rows of the Priority Shops come first, in the list's order; the chosen sort applies within them (SMS-USR-088)
-    function rowPriority(tr) {
-      var rank = parseInt(tr.dataset.prio, 10);
-      return rank >= 0 ? rank : Infinity;
+    function entryPriority(entry) {
+      return entry.prio >= 0 ? entry.prio : Infinity;
     }
     function byPriority(cmp) {
       return function(a, b) {
-        var pa = rowPriority(a), pb = rowPriority(b);
+        var pa = entryPriority(a), pb = entryPriority(b);
         return pa !== pb ? (pa < pb ? -1 : 1) : cmp(a, b);
       };
     }
 
     // Consecutive same-owner folding (SMS-USR-096):
     // Always uses CSS class `.ssFolded` (never `tr.style.display`) so filter-hidden rows stay hidden.
-    // Sorting calls `resetOwnerGroups()` first to expand everything, sorts, then calls `rebuildOwnerGroups()`
-    // so runs are recomputed in the new order and start expanded by default.
+    // Sorting and batch loading call `resetOwnerGroups()` / `rebuildOwnerGroups()` so runs are recomputed
+    // cleanly across all currently rendered rows and start expanded by default.
     var ownerGroups = [];
     function setGroupCollapsed(group, collapsed) {
       group.collapsed = !!collapsed;
@@ -2287,20 +2562,55 @@ a:visited {color:#c06}
       ownerGroups.forEach(function(group) { setGroupCollapsed(group, false); });
     }
 
-    // Sort by level
-    table.children[0].children[0].children[5].addEventListener('click', function() {
+    // Batched DOM rendering for For Sale results (default 500, Load more +500, Show all; SMS-USR-102)
+    var rendered = 0;
+    function updatePager() {
+      pagerDiv.innerHTML = '';
+      if (rendered >= visibleEntries.length) return;
+      var infoSpan = w.document.createElement('span');
+      infoSpan.textContent = tl('Showing {0} of {1} results', rendered, visibleEntries.length);
+      pagerDiv.appendChild(infoSpan);
+      var remaining = visibleEntries.length - rendered;
+      var moreBtn = w.document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'ssBtn';
+      moreBtn.textContent = tl('Load more (+{0})', Math.min(FOR_SALE_BATCH_SIZE, remaining));
+      moreBtn.addEventListener('click', function() {
+        appendBatch(rendered + FOR_SALE_BATCH_SIZE);
+      });
+      pagerDiv.appendChild(moreBtn);
+      var allBtn = w.document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'ssBtn';
+      allBtn.textContent = tl('Show all ({0})', visibleEntries.length);
+      allBtn.addEventListener('click', function() {
+        appendBatch(visibleEntries.length);
+      });
+      pagerDiv.appendChild(allBtn);
+    }
+    function appendBatch(limit) {
+      var end = Math.min(visibleEntries.length, limit);
+      if (end > rendered) {
+        var frag = w.document.createDocumentFragment();
+        for (var i = rendered; i < end; i++) {
+          frag.appendChild(buildRowElement(visibleEntries[i]));
+        }
+        tbody.appendChild(frag);
+        rendered = end;
+      }
+      rebuildOwnerGroups();
+      updatePager();
+    }
+    function renderVisibleEntries() {
       resetStatsToggle();
       resetOwnerGroups();
-      var trs = [];
-      for (var i = table.children[1].children.length - 1; i >= 0; i--) {
-        var tr = table.children[1].children[i];
-        if (tr.className !== 'info')
-          trs.push(tr);
-        table.children[1].removeChild(tr);
-      }
-      trs.sort(byPriority(function(a, b) {
-        return levelValue(b.dataset.level || '') - levelValue(a.dataset.level || '');
-      }));
+      tbody.innerHTML = '';
+      rendered = 0;
+      appendBatch(FOR_SALE_BATCH_SIZE);
+    }
+
+    // Sort by level
+    table.children[0].children[0].children[5].addEventListener('click', function() {
       function levelValue(levelText) {
         if (levelText === 'Error')
           return -4;
@@ -2317,26 +2627,14 @@ a:visited {color:#c06}
           return -4;
         return 500 - parsedLvl;
       }
-      trs.forEach(function(tr) {
-        table.children[1].appendChild(tr);
-      });
-      rebuildOwnerGroups();
+      visibleEntries.sort(byPriority(function(a, b) {
+        return levelValue(b.levelRaw) - levelValue(a.levelRaw);
+      }));
+      renderVisibleEntries();
     });
 
     // Sort by price
     table.children[0].children[0].children[4].addEventListener('click', function() {
-      resetStatsToggle();
-      resetOwnerGroups();
-      var trs = [];
-      for (var i = table.children[1].children.length - 1; i >= 0; i--) {
-        var tr = table.children[1].children[i];
-        if (tr.className !== 'info')
-          trs.push(tr);
-        table.children[1].removeChild(tr);
-      }
-      trs.sort(byPriority(function(a, b) {
-        return priceValue(b.children[4].textContent) - priceValue(a.children[4].textContent);
-      }));
       function priceValue(priceText) {
         if (!priceText)
           return -999999;
@@ -2353,103 +2651,60 @@ a:visited {color:#c06}
           priceNumber *= 1000000;
         return priceNumber / 1000000;
       }
-      trs.forEach(function(tr) {
-        table.children[1].appendChild(tr);
-      });
-      rebuildOwnerGroups();
+      visibleEntries.sort(byPriority(function(a, b) {
+        return priceValue(b.priceText) - priceValue(a.priceText);
+      }));
+      renderVisibleEntries();
     });
 
     // Sort by eid
     table.children[0].children[0].children[3].addEventListener('click', function() {
-      resetStatsToggle();
-      resetOwnerGroups();
-      var trs = [];
-      for (var i = table.children[1].children.length - 1; i >= 0; i--) {
-        var tr = table.children[1].children[i];
-        if (tr.className !== 'info')
-          trs.push(tr);
-        table.children[1].removeChild(tr);
-      }
-      trs.sort(byPriority(function(a, b) {
-        return parseInt(b.children[3].textContent || 0, 10) - parseInt(a.children[3].textContent || 0, 10);
+      visibleEntries.sort(byPriority(function(a, b) {
+        return (isNaN(b.eidNum) ? 0 : b.eidNum) - (isNaN(a.eidNum) ? 0 : a.eidNum);
       }));
-      trs.forEach(function(tr) {
-        table.children[1].appendChild(tr);
-      });
-      rebuildOwnerGroups();
+      renderVisibleEntries();
     });
 
     // Sort by date
     table.children[0].children[0].children[9].addEventListener('click', function() {
-      resetStatsToggle();
-      resetOwnerGroups();
-      var trs = [];
-      for (var i = table.children[1].children.length - 1; i >= 0; i--) {
-        var tr = table.children[1].children[i];
-        if (tr.className !== 'info')
-          trs.push(tr);
-        table.children[1].removeChild(tr);
-      }
-      trs.sort(byPriority(function(a, b) {
-        return parseInt(b.dataset.edited || 0, 10) - parseInt(a.dataset.edited || 0, 10);
+      visibleEntries.sort(byPriority(function(a, b) {
+        return b.edited - a.edited;
       }));
-      trs.forEach(function(tr) {
-        table.children[1].appendChild(tr);
-      });
-      rebuildOwnerGroups();
+      renderVisibleEntries();
     });
     function applySort(mode) {
-      resetStatsToggle();
-      resetOwnerGroups();
-      var trs = [];
-      [].slice.call(tbody.children).forEach(function(tr) {
-        tbody.removeChild(tr);
-        if (tr.className !== 'info') trs.push(tr);
-      });
-      function sortKey(tr) {
+      function sortKey(entry) {
         if (mode.indexOf('price') === 0)
-          return tr.dataset.price ? Number(tr.dataset.price) : null;
-        if (mode.indexOf('level') === 0) {
-          var lvl = tr.children[5] ? tr.children[5].textContent : '';
-          return /^\d+$/.test(lvl) ? parseInt(lvl, 10) : null;
-        }
-        if (mode.indexOf('roll') === 0) {
-          var rowEid = tr.children[3] ? tr.children[3].textContent : '';
-          var d = rowEid ? describeEquip(SmartSearch.savedEquips[rowEid]) : null;
-          return d ? d.pct : null;
-        }
-        if (mode.indexOf('avg') === 0) {
-          var av = tr.children[13] ? parseFloat(tr.children[13].textContent) : NaN;
-          return isNaN(av) ? null : av;
-        }
-        if (mode.indexOf('quality') === 0) {
-          var qEid = tr.children[3] ? tr.children[3].textContent : '';
-          var qd = qEid ? describeEquip(SmartSearch.savedEquips[qEid]) : null;
-          var qi = qd ? EQUIP_QUALITIES.indexOf(qd.quality) : -1;
-          return qi === -1 ? null : EQUIP_QUALITIES.length - qi; // Peerless first
-        }
-        return parseInt(tr.dataset.edited || 0, 10) || null; // default: post edited, newest first
+          return entry.priceAmount;
+        if (mode.indexOf('level') === 0)
+          return /^\d+$/.test(entry.levelRaw) ? parseInt(entry.levelRaw, 10) : null;
+        if (mode.indexOf('roll') === 0)
+          return entry.pct;
+        if (mode.indexOf('avg') === 0)
+          return entry.avg;
+        if (mode.indexOf('quality') === 0)
+          return entry.qualRank; // Peerless first
+        return entry.edited || null; // default: post edited, newest first
       }
       var asc = /-asc$/.test(mode);
-      trs.sort(byPriority(function(a, b) {
+      visibleEntries.sort(byPriority(function(a, b) {
         var ka = sortKey(a), kb = sortKey(b);
         if (ka === null && kb === null) return 0;
         if (ka === null) return 1; // rows without a value always go last
         if (kb === null) return -1;
         return asc ? ka - kb : kb - ka;
       }));
-      trs.forEach(function(tr) { tbody.appendChild(tr); });
-      rebuildOwnerGroups();
+      renderVisibleEntries();
     }
 
     // Stats column headers sort high to low (SMS-USR-069)
     [[10, 'quality-desc'], [12, 'roll-desc'], [13, 'avg-desc']].forEach(function(hs) {
       table.children[0].children[0].children[hs[0]].addEventListener('click', function() { applySort(hs[1]); });
     });
-    table.children[0].children[0].children[9].click();
     applySortHook = applySort;
     ownerFoldHook = { collapseAll: collapseAllOwnerGroups, expandAll: expandAllOwnerGroups };
     if (f.sort) applySort(f.sort);
+    else table.children[0].children[0].children[9].click();
   }, function(dbErr) {
     resultsDiv.innerHTML = '';
     var dbErrHeading = resultsDiv.appendChild(w.document.createElement('h3'));
@@ -2641,6 +2896,1557 @@ a:visited {color:#c06}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Auction History Mode — Dual Track: Local Compressed DB (default) + Online Query
+// Completely separated from For Sale (WTS / ISK) IndexedDB boards (SMS-USR-101).
+// Default searches SmartSearchCloudDb_AUC (downloaded from GitHub Releases) with zero
+// API calls; only when "Online Query" is ticked does it hit AmyBotV2 / OpenData APIs.
+// ─────────────────────────────────────────────────────────────────────────────
+
+var auctionDbCache = null;
+var auctionApiCache = {};
+var openDataIndexCache = null;
+var openDataSessionCache = {};
+var aucUiControls = null;
+
+function formatCredits(amount) {
+  var n = Number(amount);
+  if (!isFinite(n) || n <= 0) return '';
+  if (n >= 1000000) {
+    var m = n / 1000000;
+    return (Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/\.?0+$/, '')) + 'm';
+  }
+  if (n >= 1000) {
+    var k = n / 1000;
+    return (Number.isInteger(k) ? String(k) : k.toFixed(1).replace(/\.0$/, '')) + 'k';
+  }
+  return Math.round(n) + 'c';
+}
+
+function formatAuctionDate(tsSec) {
+  var ts = Number(tsSec);
+  if (!isFinite(ts) || ts <= 0) return '';
+  var d = new Date(ts * 1000);
+  var y = d.getUTCFullYear();
+  var mo = ('0' + (d.getUTCMonth() + 1)).slice(-2);
+  var da = ('0' + d.getUTCDate()).slice(-2);
+  return y + '-' + mo + '-' + da;
+}
+
+function auctionEquipUrl(eid, key, isIsekai) {
+  return 'https://hentaiverse.org/' + (isIsekai ? 'isekai/' : '') + 'equip/' + encodeURIComponent(String(eid)) + '/' + encodeURIComponent(String(key));
+}
+
+function parseIsoToUnixSec(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return 0;
+  var ms = Date.parse(s);
+  return isNaN(ms) || ms <= 0 ? 0 : Math.floor(ms / 1000);
+}
+
+function pushUniqueNameFrag(list, seen, val) {
+  var s = String(val || '').replace(/,/g, '').trim();
+  if (!s) return;
+  var key = s.toLowerCase();
+  if (!seen[key]) {
+    seen[key] = true;
+    list.push(s);
+  }
+}
+
+// Push down unambiguous AND substrings to AmyBotV2's comma-separated `name=` filter
+function buildAmyBotNameFragments(f) {
+  var frags = [];
+  var seen = {};
+  if (f.quality) pushUniqueNameFrag(frags, seen, f.quality);
+  var pickedTypes = Object.keys(f.types || {}).filter(function(k) { return !!f.types[k]; });
+  if (pickedTypes.length === 1) {
+    pushUniqueNameFrag(frags, seen, pickedTypes[0]);
+  } else if (pickedTypes.length === 0) {
+    var pickedCats = Object.keys(f.cats || {}).filter(function(k) { return !!f.cats[k]; });
+    if (pickedCats.length === 1 && pickedCats[0] === 'Staff') pushUniqueNameFrag(frags, seen, 'Staff');
+  }
+  var pickedPre = Object.keys(f.prefixes || {}).filter(function(k) { return !!f.prefixes[k]; });
+  if (pickedPre.length === 1 && pickedPre[0] !== EQUIP_NONE) pushUniqueNameFrag(frags, seen, pickedPre[0]);
+  var pickedSuf = Object.keys(f.suffixes || {}).filter(function(k) { return !!f.suffixes[k]; });
+  if (pickedSuf.length === 1 && pickedSuf[0] !== EQUIP_NONE) pushUniqueNameFrag(frags, seen, pickedSuf[0]);
+  if (!f.useRE && f.keyword) {
+    String(f.keyword).trim().split(/\s+/).forEach(function(word) {
+      if (!word) return;
+      if (word.indexOf('*') === -1) {
+        if (word.length >= 2) pushUniqueNameFrag(frags, seen, word);
+      } else {
+        word.split('*').forEach(function(seg) {
+          if (seg.length >= 3) pushUniqueNameFrag(frags, seen, seg);
+        });
+      }
+    });
+  }
+  return frags;
+}
+
+// Decompose multi-select Equipment filter (OR within each section, AND across sections) into one or more
+// AmyBotV2 AND-only `name=` sub-query plans (SMS-AUH-024 / SMS-USR-101).
+// Returns { plans: string[][], selective: boolean, impossible: boolean, tooMany: boolean, needed: number }.
+function buildAmyBotQueryPlans(f, maxSubqueries) {
+  var limit = maxSubqueries || MAX_AMYBOT_SUBQUERIES;
+  var base = [];
+  var baseSeen = {};
+  if (f && f.quality) pushUniqueNameFrag(base, baseSeen, f.quality);
+  if (f && !f.useRE && f.keyword) {
+    String(f.keyword).trim().split(/\s+/).forEach(function(word) {
+      if (!word) return;
+      if (word.indexOf('*') === -1) {
+        if (word.length >= 2) pushUniqueNameFrag(base, baseSeen, word);
+      } else {
+        word.split('*').forEach(function(seg) {
+          if (seg.length >= 3) pushUniqueNameFrag(base, baseSeen, seg);
+        });
+      }
+    });
+  }
+
+  var dims = []; // { prio: number, tokens: string[] }
+  function addDim(prio, rawTokens) {
+    var tokens = [];
+    var seen = {};
+    for (var i = 0; i < rawTokens.length; i++) {
+      pushUniqueNameFrag(tokens, seen, rawTokens[i]);
+    }
+    if (!tokens.length) return;
+    // If any token is already in `base` (AND), `base` already covers this OR-group
+    for (var j = 0; j < tokens.length; j++) {
+      if (baseSeen[tokens[j].toLowerCase()]) return;
+    }
+    if (tokens.length === 1) {
+      pushUniqueNameFrag(base, baseSeen, tokens[0]);
+      return;
+    }
+    dims.push({ prio: prio, tokens: tokens });
+  }
+
+  // 1. Type / Category dimension (exact structural expansion matching describeEquip)
+  var pickedCats = Object.keys((f && f.cats) || {}).filter(function(k) { return !!f.cats[k]; });
+  var pickedTypes = Object.keys((f && f.types) || {}).filter(function(k) { return !!f.types[k]; });
+  var pickedSlots = Object.keys((f && f.slots) || {}).filter(function(k) { return !!f.slots[k]; });
+  var staffCat = null;
+  for (var ci = 0; ci < EQUIP_CATEGORIES.length; ci++) {
+    if (EQUIP_CATEGORIES[ci].key === 'Staff') {
+      staffCat = EQUIP_CATEGORIES[ci];
+      break;
+    }
+  }
+  var typeTokens = [];
+  if (pickedTypes.length > 0) {
+    var effectiveTypes = pickedTypes.filter(function(t) {
+      var cat = categoryOfType(t);
+      if (pickedCats.length > 0 && pickedCats.indexOf(cat) === -1) return false;
+      if (pickedSlots.length > 0 && EQUIP_ARMOR_CATEGORIES.indexOf(cat) === -1) return false;
+      return true;
+    });
+    if (!effectiveTypes.length) {
+      return { plans: [], selective: false, impossible: true, tooMany: false, needed: 0 };
+    }
+    // Collapse all 5 staff types into the single word 'Staff' to save 4 sub-queries
+    var allStaffPicked = staffCat && staffCat.types.every(function(st) { return effectiveTypes.indexOf(st) !== -1; });
+    if (allStaffPicked) {
+      typeTokens.push('Staff');
+      effectiveTypes.forEach(function(t) {
+        if (staffCat.types.indexOf(t) === -1) typeTokens.push(t);
+      });
+    } else {
+      typeTokens = effectiveTypes;
+    }
+  } else if (pickedCats.length > 0) {
+    var effectiveCats = pickedCats.filter(function(catKey) {
+      return !pickedSlots.length || EQUIP_ARMOR_CATEGORIES.indexOf(catKey) !== -1;
+    });
+    if (!effectiveCats.length) {
+      return { plans: [], selective: false, impossible: true, tooMany: false, needed: 0 };
+    }
+    effectiveCats.forEach(function(catKey) {
+      if (catKey === 'Staff') {
+        typeTokens.push('Staff');
+        return;
+      }
+      for (var k = 0; k < EQUIP_CATEGORIES.length; k++) {
+        if (EQUIP_CATEGORIES[k].key === catKey) {
+          typeTokens = typeTokens.concat(EQUIP_CATEGORIES[k].types);
+          break;
+        }
+      }
+    });
+  }
+  if (typeTokens.length) addDim(1, typeTokens);
+
+  // 2. Suffix dimension (skip if EQUIP_NONE is included; client-side handles no-suffix rows)
+  var pickedSuf = Object.keys((f && f.suffixes) || {}).filter(function(k) { return !!f.suffixes[k]; });
+  if (pickedSuf.length > 0 && pickedSuf.indexOf(EQUIP_NONE) === -1) {
+    addDim(2, pickedSuf);
+  }
+
+  // 3. Prefix dimension (skip if EQUIP_NONE is included; client-side handles no-prefix rows)
+  var pickedPre = Object.keys((f && f.prefixes) || {}).filter(function(k) { return !!f.prefixes[k]; });
+  if (pickedPre.length > 0 && pickedPre.indexOf(EQUIP_NONE) === -1) {
+    addDim(3, pickedPre);
+  }
+
+  // 4. Slot dimension (armor slot trailing words from EQUIP_SLOTS)
+  if (pickedSlots.length > 0) {
+    var slotWords = [];
+    EQUIP_SLOTS.forEach(function(sl) {
+      if (pickedSlots.indexOf(sl.label) !== -1) {
+        slotWords = slotWords.concat(sl.words);
+      }
+    });
+    if (slotWords.length) addDim(4, slotWords);
+  }
+
+  // Check whether `base` already carries a selective non-quality fragment (type, affix, or specific keyword)
+  var hasNonQualityBase = base.some(function(frag) {
+    var lo = frag.toLowerCase();
+    return EQUIP_QUALITIES.indexOf(frag) === -1 && lo !== 'of' && lo !== 'the';
+  });
+
+  if (hasNonQualityBase || !dims.length) {
+    return {
+      plans: [base],
+      selective: base.length > 0,
+      impossible: false,
+      tooMany: false,
+      needed: base.length > 0 ? 1 : 0
+    };
+  }
+
+  // Pick the smallest OR-dimension (tie-break by selectivity priority) to minimize HTTP requests
+  dims.sort(function(a, b) {
+    return (a.tokens.length - b.tokens.length) || (a.prio - b.prio);
+  });
+  var chosen = dims[0];
+
+  // When `base` already narrows by Quality, only fan out small groups (<= 6)
+  // to avoid firing dozens of requests when a single quality-filtered query is already small enough.
+  var hasQualityBase = !!(f && f.quality);
+  if (hasQualityBase && chosen.tokens.length > MAX_AMYBOT_QUALITY_FANOUT) {
+    return {
+      plans: [base],
+      selective: true,
+      impossible: false,
+      tooMany: false,
+      needed: 1
+    };
+  }
+
+  if (chosen.tokens.length > limit) {
+    return {
+      plans: [base],
+      selective: base.length > 0,
+      impossible: false,
+      tooMany: true,
+      needed: chosen.tokens.length
+    };
+  }
+
+  var plans = chosen.tokens.map(function(tok) {
+    return base.concat([tok]);
+  });
+  return {
+    plans: plans,
+    selective: true,
+    impossible: false,
+    tooMany: false,
+    needed: plans.length
+  };
+}
+
+// Build AmyBotV2 search URL. Always passes min_price >= 1 to exclude unsold rows server-side.
+// Never sends max_date because /sirius/search_equips has a server-side SQL bug referencing a.end_time.
+function buildAmyBotQueryUrl(base, source, f, minTs, fragsOverride) {
+  var params = [];
+  var frags = Array.isArray(fragsOverride) ? fragsOverride : buildAmyBotNameFragments(f);
+  if (frags.length) params.push('name=' + encodeURIComponent(frags.join(',')));
+  var pMin = parsePriceAmount(f.priceMin);
+  var pMax = parsePriceAmount(f.priceMax);
+  var effectiveMin = (pMin !== null && pMin > 1) ? pMin : 1;
+  params.push('min_price=' + effectiveMin);
+  if (pMax !== null && pMax >= effectiveMin) params.push('max_price=' + pMax);
+  if (minTs > 0) params.push('min_date=' + minTs);
+  return String(base || AMYBOT_API_BASE).replace(/\/+$/, '') + '/' + encodeURIComponent(source) + '/search_equips?' + params.join('&');
+}
+
+// Deduplicate merged auction rows from fanned-out sub-queries (e.g. 'Power' and 'Plate' both matching
+// 'Power Breastplate'), while preserving re-auctions of the same equip in distinct threads.
+function auctionRowDedupeKey(row) {
+  return [
+    row.src || '',
+    row.threadUrl || row.threadName || '',
+    row.isIsekai ? '1' : '0',
+    String(row.eid || ''),
+    String(row.ts || 0),
+    String(row.price || 0),
+    row.priceKind || 'f'
+  ].join('|');
+}
+
+function dedupeAuctionRows(rows) {
+  var out = [];
+  var seen = {};
+  if (!Array.isArray(rows)) return out;
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row) continue;
+    var key = auctionRowDedupeKey(row);
+    if (!seen[key]) {
+      seen[key] = true;
+      out.push(row);
+    }
+  }
+  return out;
+}
+
+async function runWithConcurrency(taskFns, limit) {
+  var results = new Array(taskFns.length);
+  if (!taskFns.length) return results;
+  var nextIdx = 0;
+  var workers = [];
+  var workerCount = Math.min(Math.max(1, limit || 4), taskFns.length);
+  for (var w = 0; w < workerCount; w++) {
+    workers.push((async function() {
+      while (nextIdx < taskFns.length) {
+        var idx = nextIdx++;
+        try {
+          results[idx] = { status: 'fulfilled', value: await taskFns[idx]() };
+        } catch (err) {
+          results[idx] = { status: 'rejected', reason: err };
+        }
+      }
+    })());
+  }
+  await Promise.allSettled(workers);
+  return results;
+}
+
+function parseDateInputToUtcSec(dateStr, isEndOfDay) {
+  var s = String(dateStr || '').trim();
+  if (!s) return 0;
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return 0;
+  var y = parseInt(m[1], 10);
+  var mo = parseInt(m[2], 10);
+  var da = parseInt(m[3], 10);
+  var ms = Date.UTC(y, mo - 1, da, isEndOfDay ? 23 : 0, isEndOfDay ? 59 : 0, isEndOfDay ? 59 : 0);
+  var d = new Date(ms);
+  if (d.getUTCFullYear() !== y || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== da) return 0;
+  return Math.floor(ms / 1000);
+}
+
+function computeAuctionDateBounds(f, nowSec) {
+  var now = nowSec || Math.floor(Date.now() / 1000);
+  var hasFrom = !!(f && String(f.dateFrom || '').trim());
+  var hasTo = !!(f && String(f.dateTo || '').trim());
+  if (hasFrom || hasTo) {
+    var minTs = hasFrom ? parseDateInputToUtcSec(f.dateFrom, false) : 0;
+    var maxTs = hasTo ? parseDateInputToUtcSec(f.dateTo, true) : 0;
+    if (minTs > 0 && maxTs > 0 && minTs > maxTs) {
+      return { minTs: 0, maxTs: 0, invalidOrder: true };
+    }
+    return { minTs: minTs, maxTs: maxTs, invalidOrder: false };
+  }
+  var daysNum = parseInt(f && f.days, 10);
+  if (!isNaN(daysNum) && daysNum > 0) {
+    return { minTs: Math.max(0, now - daysNum * 86400), maxTs: 0, invalidOrder: false };
+  }
+  return { minTs: 0, maxTs: 0, invalidOrder: false };
+}
+
+// Prevent accidental multi-year unfiltered 14 MB dumps from /super/search_equips
+function isAuctionQueryTooBroad(f, selectedSources, minTs, maxTs, nowSec, planInfo) {
+  if (selectedSources.indexOf('super') === -1) return false;
+  var info = planInfo || buildAmyBotQueryPlans(f);
+  if (info.impossible || info.selective) return false;
+  var now = nowSec || Math.floor(Date.now() / 1000);
+  var maxSpan = 185 * 86400;
+  if (minTs > 0 && maxTs > 0 && maxTs >= minTs && (maxTs - minTs) <= maxSpan) return false;
+  if (minTs > 0 && !maxTs && (now - minTs) <= maxSpan) return false;
+  var daysNum = parseInt(f.days, 10);
+  if (minTs > 0 && !isNaN(daysNum) && daysNum > 0 && daysNum <= 180) return false;
+  return true;
+}
+
+// Normalize AmyBotV2 rows: keep only thread (name, URL), equipment (name, URL), price and timestamp.
+// Drops buyer, seller and equip stats (SMS-AUH-011).
+function normalizeAmyBotRows(source, rawRows, nowSec) {
+  var out = [];
+  if (!Array.isArray(rawRows)) return out;
+  var now = nowSec || Math.floor(Date.now() / 1000);
+  for (var i = 0; i < rawRows.length; i++) {
+    var item = rawRows[i];
+    if (!item || typeof item !== 'object') continue;
+    var price = Number(item.price);
+    if (!isFinite(price) || price <= 0) continue;
+    var name = String(item.name || '').trim();
+    var eid = String(item.eid == null ? '' : item.eid).trim();
+    var key = String(item.key || '').trim().toLowerCase();
+    if (!name || !/^\d+$/.test(eid) || !/^[0-9a-f]{10}$/.test(key)) continue;
+    var auction = item.auction;
+    if (!auction || typeof auction !== 'object') continue;
+    var aid = String(auction.id != null ? auction.id : (item.id_auction != null ? item.id_auction : '')).trim();
+    if (!aid) continue;
+    var ts = Math.floor(Number(auction.end_time != null ? auction.end_time : auction.start_time) || 0);
+    if (ts <= 0) continue;
+    if (auction.is_complete !== undefined && auction.is_complete !== null && !auction.is_complete) {
+      if (now - ts < AUCTION_INCOMPLETE_GRACE_SEC) continue;
+    }
+    var rawTitle = String(auction.title || '').trim();
+    var threadName;
+    if (source === 'super') {
+      threadName = rawTitle ? ("Super's Auction #" + rawTitle) : ("Super's Auction (" + aid + ')');
+    } else if (source === 'misc') {
+      var mType = String(auction.type || '').trim();
+      var prefix = mType ? (mType.charAt(0).toUpperCase() + mType.slice(1) + ' Auction') : 'Misc Auction';
+      threadName = rawTitle ? (prefix + ' ' + rawTitle) : (prefix + ' (' + aid + ')');
+    } else {
+      threadName = rawTitle || (source + ' Auction (' + aid + ')');
+    }
+    var threadUrl = /^\d+$/.test(aid) ? ('https://forums.e-hentai.org/index.php?showtopic=' + aid) : '';
+    out.push({
+      src: source,
+      threadName: threadName,
+      threadUrl: threadUrl,
+      ts: ts,
+      name: name,
+      eid: eid,
+      key: key,
+      isIsekai: !!item.is_isekai,
+      price: Math.round(price),
+      priceKind: 'f'
+    });
+  }
+  return out;
+}
+
+// Normalize one HVEquipAuction OpenData session JSON (SMS-AUH-022):
+// SOLD only; winning_price -> priceKind 'f', else second_price -> priceKind 's' (floor >=).
+function normalizeOpenDataSession(relPath, sessionData, indexEntry) {
+  var out = [];
+  if (!sessionData || typeof sessionData !== 'object' || !Array.isArray(sessionData.items)) return out;
+  var meta = indexEntry || {};
+  var worldRaw = String(sessionData.world || meta.world || 'main').trim().toLowerCase();
+  var worldLabel = worldRaw === 'isekai' ? 'Isekai' : 'Main';
+  var sessionNo = String(sessionData.session_no || meta.session_no || relPath).trim();
+  var threadName = 'HVEquipAuction (' + worldLabel + ') #' + sessionNo;
+  var threadUrl = String(sessionData.thread_url || meta.thread_url || '').trim();
+  var ts = parseIsoToUnixSec(sessionData.bidding_end || meta.bidding_end || sessionData.bidding_start || meta.bidding_start);
+  if (ts <= 0) return out;
+  for (var i = 0; i < sessionData.items.length; i++) {
+    var item = sessionData.items[i];
+    if (!item || typeof item !== 'object') continue;
+    if (String(item.outcome || '').trim().toUpperCase() !== 'SOLD') continue;
+    var winP = Number(item.winning_price);
+    var secP = Number(item.second_price);
+    var price = 0;
+    var priceKind = 'f';
+    if (isFinite(winP) && winP > 0) {
+      price = Math.round(winP);
+      priceKind = 'f';
+    } else if (isFinite(secP) && secP > 0) {
+      price = Math.round(secP);
+      priceKind = 's';
+    } else {
+      continue;
+    }
+    var eq = getEquipFromLink(item.equip_url);
+    var name = String(item.equip_name || '').trim();
+    if (!eq || !name) continue;
+    out.push({
+      src: 'hvea',
+      threadName: threadName,
+      threadUrl: threadUrl,
+      ts: ts,
+      name: name,
+      eid: eq.eid,
+      key: eq.key,
+      isIsekai: !!eq.isIsekai,
+      price: price,
+      priceKind: priceKind
+    });
+  }
+  return out;
+}
+
+// Summary statistics over matched auction history records (SMS-USR-101).
+// Sealed-bid 2nd-price floor rows (priceKind === 's') are counted separately and excluded from median/IQR.
+function computeAuctionStats(rows) {
+  var finalPrices = [];
+  var floorCount = 0;
+  var latestPrice = null;
+  var latestTs = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (r.priceKind === 's') {
+      floorCount++;
+      continue;
+    }
+    if (r.price > 0) {
+      finalPrices.push(r.price);
+      if (r.ts > latestTs) {
+        latestTs = r.ts;
+        latestPrice = r.price;
+      }
+    }
+  }
+  finalPrices.sort(function(a, b) { return a - b; });
+  function quantile(sorted, q) {
+    if (!sorted.length) return null;
+    var pos = (sorted.length - 1) * q;
+    var base = Math.floor(pos);
+    var rest = pos - base;
+    if (sorted[base + 1] !== undefined) {
+      return Math.round(sorted[base] + rest * (sorted[base + 1] - sorted[base]));
+    }
+    return sorted[base];
+  }
+  return {
+    count: rows.length,
+    finalCount: finalPrices.length,
+    floorCount: floorCount,
+    median: quantile(finalPrices, 0.5),
+    p25: quantile(finalPrices, 0.25),
+    p75: quantile(finalPrices, 0.75),
+    min: finalPrices.length ? finalPrices[0] : null,
+    max: finalPrices.length ? finalPrices[finalPrices.length - 1] : null,
+    latestPrice: latestPrice,
+    latestTs: latestTs
+  };
+}
+
+async function fetchJsonCached(url, cacheMap, cacheKey) {
+  var key = cacheKey || url;
+  if (Object.prototype.hasOwnProperty.call(cacheMap, key)) {
+    return cacheMap[key];
+  }
+  var data = await fetchJsonViaGM(url, false);
+  cacheMap[key] = data;
+  return data;
+}
+
+async function fetchOpenDataRowsLive(f, minTs, maxTs) {
+  if (!openDataIndexCache) {
+    var idx = await fetchJsonViaGM(OPENDATA_RAW_BASE + '/index.json', false);
+    if (!idx || !Array.isArray(idx.sessions)) throw new Error('Invalid OpenData index.json');
+    openDataIndexCache = idx.sessions;
+  }
+  var targets = openDataIndexCache.filter(function(s) {
+    if (!s || typeof s !== 'object' || !s.path || s.path.indexOf('..') !== -1) return false;
+    var w = String(s.world || 'main').toLowerCase();
+    if (f.world && w !== f.world) return false;
+    if (minTs > 0 || maxTs > 0) {
+      var ts = parseIsoToUnixSec(s.bidding_end || s.bidding_start);
+      if (minTs > 0 && ts > 0 && ts < minTs) return false;
+      if (maxTs > 0 && ts > 0 && ts > maxTs) return false;
+    }
+    return true;
+  });
+  var rows = [];
+  var sessionWarnings = [];
+  var settled = await Promise.allSettled(targets.map(function(s) {
+    var url = OPENDATA_RAW_BASE + '/' + String(s.path).replace(/^\/+/, '');
+    return fetchJsonCached(url, openDataSessionCache, s.path).then(function(data) {
+      return normalizeOpenDataSession(s.path, data, s);
+    });
+  }));
+  for (var i = 0; i < settled.length; i++) {
+    if (settled[i].status === 'fulfilled') {
+      rows = rows.concat(settled[i].value);
+    } else {
+      sessionWarnings.push(targets[i].path);
+    }
+  }
+  return { rows: rows, warnings: sessionWarnings };
+}
+
+function buildAuctionHistoryPage(w, initParams) {
+  var doc = w.document;
+  var params = initParams || {};
+  var aucState = {
+    keyword: params.q || '',
+    useRE: params.re === '1',
+    onlineQuery: params.online === '1', // default false: search local compressed DB (SMS-USR-101)
+    quality: params.qual || '',
+    priceMin: params.pmin || '',
+    priceMax: params.pmax || '',
+    world: params.w || auctionBoardToWorld(auctionBoard),
+    source: params.src || '',
+    days: (params.dfrom || params.dto) ? 'custom' : (params.days || ''),
+    dateFrom: params.dfrom || '',
+    dateTo: params.dto || '',
+    threadTitle: params.thread || '',
+    sort: 'date-desc',
+    cats: {},
+    types: {},
+    slots: {},
+    prefixes: {},
+    suffixes: {},
+    stats: {}
+  };
+  if (params.cat) aucState.cats[params.cat] = true;
+  if (params.type) aucState.types[params.type] = true;
+  if (params.pre) aucState.prefixes[params.pre] = true;
+  if (params.suf) aucState.suffixes[params.suf] = true;
+  if (params.slot) aucState.slots[params.slot] = true;
+
+  function updateAucTabTitle() {
+    var boardSuffix = aucState.world === 'main' ? ' - WTS' : (aucState.world === 'isekai' ? ' - ISK' : '');
+    doc.title = (aucState.keyword || tl('Auction History')) + ' • SmartSearch-Cloud (' + tl('Auction History') + boardSuffix + ')';
+  }
+  renderAuctionBoardSelection(worldToAuctionBoard(aucState.world));
+  updateAucTabTitle();
+
+  var aucCss = `
+body {background:#DFEBED; font-family:arial; text-align:center;}
+ul {text-align:left;}
+table {border-collapse:collapse; width:100%; table-layout:fixed; margin-top:12px;}
+tr {border:1px solid #8aa4ab; font-size:85%;}
+tr:hover {background-color:#ccd9ff;}
+th, td {padding:4px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+th {background:#c9dde1; color:#1f3840;}
+a:visited {color:#c06;}
+.ssBar {position:sticky; top:0; z-index:20; text-align:left; background:#DFEBED; border-bottom:1px solid #9fb8bd; padding:6px 2px 8px 2px; margin:0 0 12px 0; font-size:13px; color:#23404a;}
+.ssBarRow {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:3px 0;}
+.ssBar input[type='text'] {padding:5px 8px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; font-size:13px;}
+.ssBar input[type='date'] {padding:3px 6px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; font-size:12px; color:#23404a;}
+.ssBar .ssNum {width:70px;}
+.ssBar .ssKeyword {width:260px;}
+.ssBar select {padding:4px 6px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; font-size:13px;}
+.ssBar .ssLbl {font-weight:bold; margin-left:4px;}
+.ssBtn {padding:5px 10px; border:1px solid #2f5866; border-radius:3px; background:#fff; color:#23404a; font-weight:bold; cursor:pointer; font-size:13px;}
+.ssBtnDark {background:#2f5866; color:#fff;}
+.ssChip {padding:3px 9px; border:1px solid #9fb8bd; border-radius:3px; background:#fff; color:#23404a; font-weight:bold; cursor:pointer; font-size:13px; margin:2px 4px 2px 0;}
+.ssChip.on {background:#2f5866; border-color:#2f5866; color:#fff;}
+.ssChip:disabled {background:#e6ecee; border-color:#d0dadd; color:#a9b8bc; cursor:not-allowed;}
+.ssPanel {position:absolute; left:0; right:0; top:100%; z-index:10; background:#eef5f6; border:1px solid #2f5866; border-radius:4px; box-shadow:0 4px 14px rgba(0,0,0,.25); max-height:70vh; display:flex; flex-direction:column;}
+.ssPanelBody {overflow-y:auto; padding:10px 14px;}
+.ssSection {border-bottom:1px solid #c8d8db; padding:8px 0;}
+.ssSection:last-child {border-bottom:none;}
+.ssSectionTitle {font-weight:bold; margin-bottom:4px;}
+.ssGroup {display:flex; align-items:center; flex-wrap:wrap;}
+.ssGroupLabel {width:95px; font-size:12px; color:#4b6870;}
+.ssPanelFoot {display:flex; align-items:center; gap:10px; border-top:1px solid #c8d8db; padding:8px 14px;}
+.ssPanelFoot .ssSpacer {flex:1;}
+.ssBarMain {display:flex; align-items:flex-start; gap:12px;}
+.ssBarLeft {flex:1; min-width:0;}
+.ssBarSide {display:flex; flex-direction:column; gap:4px; align-items:flex-end; white-space:nowrap;}
+.ssBarSide .ssSideRow {display:flex; align-items:center; gap:6px;}
+.ssBarSide .ssTitleText {width:160px;}
+.ssHint {color:#4b6870; margin-top:30px;}
+.aucWarn {color:#8a4b00; background:#fff4d9; border:1px solid #e0b860; border-radius:4px; padding:6px 12px; margin:8px auto; max-width:1100px; font-size:12px;}
+.aucStats {display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:16px; background:#f4f9fa; border:1px solid #9fb8bd; border-radius:4px; padding:8px 14px; margin:8px auto; max-width:1100px; font-size:13px; color:#23404a;}
+.aucStats strong {color:#163038;}
+.aucMeta {font-size:12px; color:#4b6870; margin:4px 0;}
+.aucTable {min-width:860px;}
+.aucTable th:nth-child(1) {width:95px; color:blue; text-decoration:underline; cursor:pointer;}
+.aucTable td:nth-child(1) {text-align:center;}
+.aucTable th:nth-child(2) {width:115px;}
+.aucTable td:nth-child(2) {text-align:center;}
+.aucTable th:nth-child(3) {width:34%;}
+.aucTable td:nth-child(3) {text-align:left;}
+.aucTable th:nth-child(4) {width:36%;}
+.aucTable td:nth-child(4) {text-align:left;}
+.aucTable th:nth-child(5) {width:110px; color:blue; text-decoration:underline; cursor:pointer;}
+.aucTable td:nth-child(5) {text-align:right; font-weight:bold;}
+.aucFloor {color:#6b4c10;}
+.aucSrc {display:inline-block; padding:1px 6px; border-radius:3px; background:#d7e7eb; color:#23404a; font-size:11px; font-weight:bold;}
+.aucPager {margin:14px 0 28px 0; display:flex; align-items:center; justify-content:center; gap:10px; font-size:13px; color:#23404a;}
+`;
+  doc.head.appendChild(doc.createElement('style')).innerHTML = aucCss;
+
+  var matchCountEls = [];
+  var filterSyncers = [];
+  var chipRegistry = [];
+  var lastMatchedRows = null;
+  var lastWarnings = [];
+  var lastSourceSummary = '';
+  var activeRequestSeq = 0;
+
+  function mk(tag, cls, text) {
+    var node = doc.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function updateMatchCount(n) {
+    matchCountEls.forEach(function(span) { span.textContent = tl('{0} match', n); });
+  }
+  function addText(row, cls, field, placeholder) {
+    var box = row.appendChild(mk('input', cls));
+    box.type = 'text';
+    box.placeholder = placeholder;
+    box.value = aucState[field];
+    box.addEventListener('input', function() { aucState[field] = box.value; });
+    box.addEventListener('keydown', function(e) { if (e.key === 'Enter') runAuctionSearchFromBar(); });
+    filterSyncers.push(function() { box.value = aucState[field]; });
+    return box;
+  }
+  function addSelect(row, field, options, onChange) {
+    var sel = row.appendChild(mk('select'));
+    options.forEach(function(o) {
+      var opt = sel.appendChild(mk('option', '', o[1]));
+      opt.value = o[0];
+    });
+    sel.value = aucState[field];
+    sel.addEventListener('change', function() {
+      aucState[field] = sel.value;
+      if (onChange) onChange(sel.value);
+    });
+    filterSyncers.push(function() { sel.value = aucState[field]; });
+    return sel;
+  }
+  function addChip(container, label, mapName, key) {
+    var chip = container.appendChild(mk('button', 'ssChip', label));
+    function sync() {
+      chip.className = aucState[mapName][key] ? 'ssChip on' : 'ssChip';
+    }
+    chip.addEventListener('click', function() {
+      if (chip.disabled) return;
+      aucState[mapName][key] = !aucState[mapName][key];
+      chipRegistry.forEach(function(entry) {
+        if (entry.mapName === mapName && entry.key === key) {
+          entry.chip.className = aucState[mapName][key] ? 'ssChip on' : 'ssChip';
+        }
+      });
+      refreshAucChips();
+      updateAucFilterLabel();
+    });
+    filterSyncers.push(sync);
+    chipRegistry.push({ chip: chip, mapName: mapName, key: key });
+    sync();
+  }
+  function refreshAucChips() {
+    for (var round = 0; round < 10; round++) {
+      var picks = JSON.parse(JSON.stringify(aucState));
+      var changed = false;
+      chipRegistry.forEach(function(entry) {
+        var ok = isChipAvailable(picks, entry.mapName, entry.key);
+        entry.chip.disabled = !ok;
+        if (!ok && aucState[entry.mapName][entry.key]) {
+          aucState[entry.mapName][entry.key] = false;
+          entry.chip.className = 'ssChip';
+          changed = true;
+        }
+      });
+      if (!changed) break;
+    }
+  }
+  var aucWorldSel = null;
+  function applyAuctionBoard(boardKey, shouldReSearch) {
+    var normalized = (boardKey === '77' || boardKey === '90') ? boardKey : 'all';
+    var nextWorld = auctionBoardToWorld(normalized);
+    aucState.world = nextWorld;
+    if (aucWorldSel) aucWorldSel.value = nextWorld;
+    renderAuctionBoardSelection(normalized);
+    updateAucTabTitle();
+    try {
+      w.history.replaceState(null, doc.title, auctionHistoryUrl(null, normalized));
+    } catch (e) {}
+    if (shouldReSearch && lastMatchedRows !== null) {
+      runAuctionSearch();
+    }
+  }
+  Object.keys(aucBoardLinks).forEach(function(bKey) {
+    var el = aucBoardLinks[bKey];
+    if (!el) return;
+    el.addEventListener('click', function(e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      if (bKey === auctionBoard) return;
+      applyAuctionBoard(bKey, true);
+    });
+  });
+
+  function clearAucFilter() {
+    aucState.quality = '';
+    aucState.priceMin = '';
+    aucState.priceMax = '';
+    aucState.world = '';
+    aucState.source = '';
+    aucState.days = '';
+    aucState.dateFrom = '';
+    aucState.dateTo = '';
+    aucState.threadTitle = '';
+    aucState.cats = {};
+    aucState.types = {};
+    aucState.slots = {};
+    aucState.prefixes = {};
+    aucState.suffixes = {};
+    filterSyncers.forEach(function(fn) { fn(); });
+    refreshAucChips();
+    updateAucFilterLabel();
+    applyAuctionBoard('all', false);
+  }
+
+  var filterBar = doc.body.appendChild(mk('div', 'ssBar'));
+  var barMain = filterBar.appendChild(mk('div', 'ssBarMain'));
+  var barLeft = barMain.appendChild(mk('div', 'ssBarLeft'));
+
+  var row1 = barLeft.appendChild(mk('div', 'ssBarRow'));
+  addText(row1, 'ssKeyword', 'keyword', tl('Keyword, e.g. pha elem'));
+  var reLabel = row1.appendChild(mk('label'));
+  reLabel.title = tl('Use regular expression in the keyword box');
+  var reCbox = reLabel.appendChild(mk('input'));
+  reCbox.type = 'checkbox';
+  reCbox.checked = aucState.useRE;
+  reCbox.addEventListener('change', function() { aucState.useRE = reCbox.checked; });
+  filterSyncers.push(function() { reCbox.checked = aucState.useRE; });
+  reLabel.appendChild(doc.createTextNode('RegEx'));
+  var helpBtn = row1.appendChild(mk('button', 'ssBtn', '?'));
+  helpBtn.title = tl('Keyword syntax and examples');
+  var helpPanel = filterBar.appendChild(buildSyntaxHelp(doc));
+  helpBtn.addEventListener('click', function() {
+    helpPanel.style.display = helpPanel.style.display === 'none' ? 'block' : 'none';
+  });
+  var filterToggle = row1.appendChild(mk('button', 'ssBtn ssBtnDark'));
+  addSelect(row1, 'quality', [['', tl('All qualities')]].concat(EQUIP_QUALITIES.map(function(q) { return [q, tl(q)]; })), null);
+  row1.appendChild(mk('span', 'ssLbl', tl('Price')));
+  addText(row1, 'ssNum', 'priceMin', tl('min'));
+  row1.appendChild(mk('span', '', '–'));
+  addText(row1, 'ssNum', 'priceMax', tl('max'));
+  aucWorldSel = addSelect(row1, 'world', [
+    ['', tl('All worlds')],
+    ['main', tl('Main')],
+    ['isekai', tl('Isekai')]
+  ], function(val) {
+    applyAuctionBoard(worldToAuctionBoard(val), false);
+  });
+  var aucSourceSel = addSelect(row1, 'source', [
+    ['', tl('All sources')],
+    ['sirius', AUCTION_SOURCE_LABELS.sirius],
+    ['lisieuxing', AUCTION_SOURCE_LABELS.lisieuxing],
+    ['ngnlayy', AUCTION_SOURCE_LABELS.ngnlayy],
+    ['hvea', AUCTION_SOURCE_LABELS.hvea],
+    ['super', AUCTION_SOURCE_LABELS.super],
+    ['kedama', AUCTION_SOURCE_LABELS.kedama],
+    ['misc', AUCTION_SOURCE_LABELS.misc],
+    ['forum', AUCTION_SOURCE_LABELS.forum]
+  ], null);
+
+  function syncCustomSourcesFromDb(threads) {
+    if (!Array.isArray(threads)) return;
+    var existing = {};
+    [].slice.call(aucSourceSel.options).forEach(function(opt) { existing[opt.value] = true; });
+    threads.forEach(function(t) {
+      var s = t && t[0] ? String(t[0]).trim() : '';
+      if (!s || existing[s]) return;
+      existing[s] = true;
+      var opt = aucSourceSel.appendChild(mk('option', '', AUCTION_SOURCE_LABELS[s] || s));
+      opt.value = s;
+    });
+  }
+
+  var row2 = barLeft.appendChild(mk('div', 'ssBarRow'));
+  row2.appendChild(mk('span', 'ssLbl', tl('Date range')));
+  var aucDateFromInput;
+  var aucDateToInput;
+  var aucDaysSel = addSelect(row2, 'days', [
+    ['', tl('All time')],
+    ['30', tl('Last 30 days')],
+    ['90', tl('Last 90 days')],
+    ['180', tl('Last 180 days')],
+    ['365', tl('Last 1 year')],
+    ['730', tl('Last 2 years')],
+    ['custom', tl('Custom range')]
+  ], function(val) {
+    if (!val) {
+      aucState.dateFrom = '';
+      aucState.dateTo = '';
+    } else if (val !== 'custom') {
+      var n = parseInt(val, 10);
+      if (!isNaN(n) && n > 0) {
+        aucState.dateFrom = formatAuctionDate(Math.floor(Date.now() / 1000) - n * 86400);
+        aucState.dateTo = '';
+      }
+    }
+    if (aucDateFromInput) aucDateFromInput.value = aucState.dateFrom;
+    if (aucDateToInput) aucDateToInput.value = aucState.dateTo;
+  });
+  function addDateInput(row, field, titleText) {
+    var box = row.appendChild(mk('input'));
+    box.type = 'date';
+    box.title = titleText;
+    box.value = aucState[field];
+    box.addEventListener('change', function() {
+      aucState[field] = box.value;
+      aucState.days = (aucState.dateFrom || aucState.dateTo) ? 'custom' : '';
+      aucDaysSel.value = aucState.days;
+    });
+    box.addEventListener('keydown', function(e) { if (e.key === 'Enter') runAuctionSearchFromBar(); });
+    filterSyncers.push(function() { box.value = aucState[field]; });
+    return box;
+  }
+  aucDateFromInput = addDateInput(row2, 'dateFrom', tl('Start date (UTC)'));
+  row2.appendChild(mk('span', '', '–'));
+  aucDateToInput = addDateInput(row2, 'dateTo', tl('End date (UTC)'));
+  var aucSortSel = addSelect(row2, 'sort', [
+    ['date-desc', tl('Sort: date (newest)')],
+    ['date-asc', tl('Date: oldest first')],
+    ['price-desc', tl('Price: high to low')],
+    ['price-asc', tl('Price: low to high')],
+    ['quality-desc', tl('Quality: high to low')]
+  ], function() {
+    if (lastMatchedRows) renderAuctionTable(lastMatchedRows, lastWarnings, lastSourceSummary);
+  });
+  var barClear = row2.appendChild(mk('button', 'ssBtn', tl('Clear filters')));
+  barClear.addEventListener('click', clearAucFilter);
+  var barSearch = row2.appendChild(mk('button', 'ssBtn ssBtnDark', tl('Search')));
+  barSearch.title = tl('Search the database with the conditions above');
+  barSearch.addEventListener('click', runAuctionSearchFromBar);
+  // Opt-in Online Query toggle (default unchecked = local DB, zero API calls; SMS-USR-101)
+  var onlineLabel = row2.appendChild(mk('label'));
+  onlineLabel.style.cssText = 'display:inline-flex; align-items:center; gap:3px; margin-left:4px; cursor:pointer; font-weight:bold;';
+  onlineLabel.title = tl('Default: search the local Auction History DB (zero API calls). Tick to query live APIs directly.');
+  var onlineCbox = onlineLabel.appendChild(mk('input'));
+  onlineCbox.type = 'checkbox';
+  onlineCbox.checked = aucState.onlineQuery;
+  onlineCbox.addEventListener('change', function() { aucState.onlineQuery = onlineCbox.checked; });
+  filterSyncers.push(function() { onlineCbox.checked = aucState.onlineQuery; });
+  onlineLabel.appendChild(doc.createTextNode(tl('Online Query')));
+  var barCount = row2.appendChild(mk('b', 'ssLbl'));
+  matchCountEls.push(barCount);
+
+  var barSide = barMain.appendChild(mk('div', 'ssBarSide'));
+  var sideRow1 = barSide.appendChild(mk('div', 'ssSideRow'));
+  var aucUpdateBtn = sideRow1.appendChild(mk('button', 'ssBtn'));
+  aucUpdateBtn.title = tl('Click to download the compressed Auction History database from GitHub Releases');
+  aucUpdateBtn.addEventListener('click', function() { updateAuctionHistoryDatabase(); });
+  var aucImportInput = sideRow1.appendChild(mk('input'));
+  aucImportInput.type = 'file';
+  aucImportInput.accept = '.json,.gz,application/json,application/gzip';
+  aucImportInput.style.display = 'none';
+  var aucImportBtn = sideRow1.appendChild(mk('button', 'ssBtn', tl('Import DB')));
+  aucImportBtn.title = tl('Import a local SmartSearch_auction.json or .json.gz file into browser IndexedDB');
+  aucImportBtn.addEventListener('click', function() {
+    if (inProgress !== false || isUpdatingDb) {
+      alert(tl('Another transaction is in progress, please wait.'));
+      return;
+    }
+    aucImportInput.value = '';
+    aucImportInput.click();
+  });
+  aucImportInput.addEventListener('change', async function() {
+    var file = aucImportInput.files && aucImportInput.files[0];
+    if (!file) return;
+    if (inProgress !== false || isUpdatingDb) {
+      alert(tl('Another transaction is in progress, please wait.'));
+      return;
+    }
+    try {
+      var buf = await file.arrayBuffer();
+      var bytes = new Uint8Array(buf);
+      var isGzip = (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) || /\.gz$/i.test(file.name || '');
+      var text;
+      if (isGzip) {
+        if (!canGunzip()) {
+          throw new Error(tl('Browser does not support gzip decompression; please import the plain .json file.'));
+        }
+        text = await gunzipToText(buf);
+      } else {
+        text = new TextDecoder('utf-8').decode(bytes);
+      }
+      var parsed = JSON.parse(text);
+      if (!parsed || parsed.key !== 'auction' || !Array.isArray(parsed.threads) || !Array.isArray(parsed.records)) {
+        throw new Error(tl('Invalid payload in {0}', file.name || 'SmartSearch_auction.json'));
+      }
+      var importedVer = String(parsed.version || formatTimestampVersion(new Date()));
+      await new Promise(function(resolve, reject) {
+        auctionDbSet({ version: importedVer, threads: parsed.threads, records: parsed.records }, resolve, reject);
+      });
+      var latestSettings = loadSettings();
+      if (!latestSettings.forumVersions) latestSettings.forumVersions = {};
+      latestSettings.forumVersions.AUC = importedVer;
+      saveSettings(latestSettings);
+      settings = latestSettings;
+      auctionDbCache = null;
+      refreshAucDbControls(tl('Imported ✓ ({0} records)', parsed.records.length));
+      if (!aucState.onlineQuery) runAuctionSearch();
+    } catch (importErr) {
+      refreshAucDbControls(tl('Import failed: {0}', importErr && importErr.message ? importErr.message : String(importErr)));
+    }
+  });
+  var aucDeleteBtn = sideRow1.appendChild(mk('button', 'ssBtn', tl('Delete')));
+  aucDeleteBtn.addEventListener('click', function() {
+    if (inProgress !== false || isUpdatingDb) {
+      alert(tl('Another transaction is in progress, please wait.'));
+      return;
+    }
+    if (!confirm(tl('This will delete the {0} ({1}) Database in the browser.\nOther forum boards will NOT be affected.\nAre you sure?', tl('Auction History'), AUCTION_DB_NAME))) {
+      return;
+    }
+    auctionDbDelete(function() {
+      var latestSettings = loadSettings();
+      if (!latestSettings.forumVersions) latestSettings.forumVersions = {};
+      latestSettings.forumVersions.AUC = '';
+      saveSettings(latestSettings);
+      settings = latestSettings;
+      auctionDbCache = null;
+      refreshAucDbControls(tl('Database deleted'));
+    });
+  });
+  var aucSettingsBtn = sideRow1.appendChild(mk('button', 'ssBtn', tl('⚙️ Settings')));
+  aucSettingsBtn.addEventListener('click', function() { openSettingsModal(); });
+  var sideRow2 = barSide.appendChild(mk('div', 'ssSideRow'));
+  sideRow2.appendChild(mk('span', '', tl('Thread title')));
+  addText(sideRow2, 'ssTitleText', 'threadTitle', tl('Filter thread title...'));
+  var aucStatusEl = barSide.appendChild(mk('div', 'aucMeta'));
+
+  function refreshAucDbControls(statusMsg) {
+    var curVer = (settings.forumVersions && settings.forumVersions.AUC) || '';
+    aucUpdateBtn.textContent = tl('Update Auction DB ({0})', curVer ? 'v' + formatVersionLabel(curVer) : tl('not downloaded'));
+    if (statusMsg !== undefined) aucStatusEl.textContent = statusMsg;
+  }
+  refreshAucDbControls('');
+  aucUiControls = {
+    updateBtn: aucUpdateBtn,
+    refresh: refreshAucDbControls,
+    setStatus: function(msg) { aucStatusEl.textContent = msg || ''; },
+    onUpdated: function() {
+      auctionDbCache = null;
+      if (!aucState.onlineQuery) runAuctionSearch();
+    }
+  };
+
+  // Collapsible Equipment filter panel (name-derived fields enabled; Primary attributes shown locked/disabled)
+  var filterPanel = filterBar.appendChild(mk('div', 'ssPanel'));
+  filterPanel.style.display = 'none';
+  var panelBody = filterPanel.appendChild(mk('div', 'ssPanelBody'));
+  function addSec(title) {
+    var sec = panelBody.appendChild(mk('div', 'ssSection'));
+    sec.appendChild(mk('div', 'ssSectionTitle', title));
+    return sec;
+  }
+  function addGrp(sec, label) {
+    var group = sec.appendChild(mk('div', 'ssGroup'));
+    group.appendChild(mk('span', 'ssGroupLabel', label));
+    return group;
+  }
+  var catSec = addSec(tl('Category'));
+  var catRow = catSec.appendChild(mk('div', 'ssGroup'));
+  EQUIP_CATEGORIES.forEach(function(c) { addChip(catRow, tl(c.label), 'cats', c.key); });
+  var typeSec = addSec(tl('Type'));
+  EQUIP_CATEGORIES.forEach(function(c) {
+    var g = addGrp(typeSec, tl(c.label));
+    c.types.forEach(function(t) { addChip(g, tl(t), 'types', t); });
+  });
+  var preSec = addSec(tl('Prefix'));
+  EQUIP_PREFIX_GROUPS.forEach(function(pg) {
+    var g = addGrp(preSec, tl(pg.label));
+    pg.items.forEach(function(p) { addChip(g, tl(p), 'prefixes', p); });
+  });
+  addChip(addGrp(preSec, ''), tl('No prefix'), 'prefixes', EQUIP_NONE);
+  var sufSec = addSec(tl('Suffix'));
+  EQUIP_SUFFIX_GROUPS.forEach(function(sg) {
+    var g = addGrp(sufSec, tl(sg.label));
+    sg.items.forEach(function(sx) { addChip(g, tl(sx), 'suffixes', sx); });
+  });
+  addChip(addGrp(sufSec, ''), tl('No suffix'), 'suffixes', EQUIP_NONE);
+  var slotSec = addSec(tl('Slot'));
+  var slotRow = slotSec.appendChild(mk('div', 'ssGroup'));
+  EQUIP_SLOTS.forEach(function(sl) { addChip(slotRow, tl(sl.label), 'slots', sl.label); });
+  var statsSec = addSec(tl('Primary attributes (must have all picked)'));
+  statsSec.style.color = '#8a9ca1';
+  var statsUnavailableNote = tl('Not available in Auction History (equipment stats are not stored)');
+  var statsRow = statsSec.appendChild(mk('div', 'ssGroup'));
+  statsRow.title = statsUnavailableNote;
+  EQUIP_PRIMARY_STATS.forEach(function(st) {
+    var lockedChip = statsRow.appendChild(mk('button', 'ssChip', st));
+    lockedChip.type = 'button';
+    lockedChip.disabled = true;
+    lockedChip.title = statsUnavailableNote;
+  });
+  var statsHint = statsRow.appendChild(mk('span', '', statsUnavailableNote));
+  statsHint.style.cssText = 'font-size:12px; color:#7a9096; margin-left:6px;';
+
+  var panelFoot = filterPanel.appendChild(mk('div', 'ssPanelFoot'));
+  matchCountEls.push(panelFoot.appendChild(mk('b')));
+  panelFoot.appendChild(mk('span', '', tl('Several in one section = any of them; different sections must all match')));
+  panelFoot.appendChild(mk('span', 'ssSpacer'));
+  var panelClear = panelFoot.appendChild(mk('button', 'ssBtn', tl('Clear filters')));
+  panelClear.addEventListener('click', clearAucFilter);
+  var panelDone = panelFoot.appendChild(mk('button', 'ssBtn', tl('Done')));
+  var panelSearch = panelFoot.appendChild(mk('button', 'ssBtn ssBtnDark', tl('Search')));
+  panelSearch.addEventListener('click', runAuctionSearchFromBar);
+
+  function updateAucFilterLabel() {
+    var picks = 0;
+    ['cats', 'types', 'slots', 'prefixes', 'suffixes'].forEach(function(m) {
+      Object.keys(aucState[m]).forEach(function(k) { if (aucState[m][k]) picks++; });
+    });
+    filterToggle.textContent = tl('Equipment filter') + (picks ? ' (' + picks + ')' : '') + (filterPanel.style.display === 'none' ? ' ▾' : ' ▴');
+  }
+  filterToggle.addEventListener('click', function() {
+    filterPanel.style.display = filterPanel.style.display === 'none' ? 'flex' : 'none';
+    updateAucFilterLabel();
+  });
+  panelDone.addEventListener('click', function() {
+    filterPanel.style.display = 'none';
+    updateAucFilterLabel();
+  });
+  refreshAucChips();
+  updateAucFilterLabel();
+
+  var resultsDiv = doc.body.appendChild(mk('div'));
+  function showMessage(text, isError) {
+    resultsDiv.innerHTML = '';
+    var h = resultsDiv.appendChild(mk('h3', isError ? '' : 'ssHint', text));
+    if (isError) h.style.color = 'red';
+  }
+
+  var descMemo = {};
+  function getEquipDescByName(name) {
+    if (!Object.prototype.hasOwnProperty.call(descMemo, name)) {
+      descMemo[name] = describeEquip({ name: name });
+    }
+    return descMemo[name];
+  }
+
+  function sortMatchedRows(rows, mode) {
+    var copy = rows.slice();
+    copy.sort(function(a, b) {
+      if (mode === 'date-asc') return (a.ts - b.ts) || (b.price - a.price);
+      if (mode === 'price-desc') return (b.price - a.price) || (b.ts - a.ts);
+      if (mode === 'price-asc') return (a.price - b.price) || (b.ts - a.ts);
+      if (mode === 'quality-desc') {
+        var da = getEquipDescByName(a.name);
+        var db = getEquipDescByName(b.name);
+        var qa = da ? EQUIP_QUALITIES.indexOf(da.quality) : -1;
+        var qb = db ? EQUIP_QUALITIES.indexOf(db.quality) : -1;
+        var va = qa === -1 ? -1 : EQUIP_QUALITIES.length - qa;
+        var vb = qb === -1 ? -1 : EQUIP_QUALITIES.length - qb;
+        return (vb - va) || (b.ts - a.ts);
+      }
+      return (b.ts - a.ts) || (b.price - a.price);
+    });
+    return copy;
+  }
+
+  function renderAuctionTable(matched, warnings, sourceSummary) {
+    lastMatchedRows = matched;
+    lastWarnings = warnings || [];
+    lastSourceSummary = sourceSummary || '';
+    var sorted = sortMatchedRows(matched, aucState.sort);
+    resultsDiv.innerHTML = '';
+    updateMatchCount(sorted.length);
+
+    if (lastWarnings.length) {
+      resultsDiv.appendChild(mk('div', 'aucWarn', tl('Some sources failed: {0}', lastWarnings.join(', '))));
+    }
+    if (lastSourceSummary) {
+      resultsDiv.appendChild(mk('div', 'aucMeta', lastSourceSummary));
+    }
+    if (!sorted.length) {
+      resultsDiv.appendChild(mk('div', 'ssHint', tl('No matching auction records.')));
+      return;
+    }
+
+    var st = computeAuctionStats(sorted);
+    var statsBar = resultsDiv.appendChild(mk('div', 'aucStats'));
+    var countSpan = statsBar.appendChild(mk('span'));
+    countSpan.innerHTML = '<strong>' + escapeHtml(tl('{0} results', st.count)) + '</strong>';
+    if (st.finalCount > 0) {
+      var medSpan = statsBar.appendChild(mk('span'));
+      medSpan.innerHTML = escapeHtml(tl('Median')) + ': <strong>' + escapeHtml(formatCredits(st.median)) + '</strong>';
+      var iqrSpan = statsBar.appendChild(mk('span'));
+      iqrSpan.innerHTML = 'P25–P75: <strong>' + escapeHtml(formatCredits(st.p25)) + ' – ' + escapeHtml(formatCredits(st.p75)) + '</strong>';
+      var mmSpan = statsBar.appendChild(mk('span'));
+      mmSpan.innerHTML = escapeHtml(tl('Min–Max')) + ': <strong>' + escapeHtml(formatCredits(st.min)) + ' – ' + escapeHtml(formatCredits(st.max)) + '</strong>';
+      if (st.latestPrice !== null) {
+        var latSpan = statsBar.appendChild(mk('span'));
+        latSpan.innerHTML = escapeHtml(tl('Latest')) + ': <strong>' + escapeHtml(formatCredits(st.latestPrice)) + '</strong> (' + escapeHtml(formatAuctionDate(st.latestTs)) + ')';
+      }
+    }
+    if (st.floorCount > 0) {
+      var flSpan = statsBar.appendChild(mk('span', 'aucFloor', tl('(+{0} sealed-bid floor ≥ excluded from median)', st.floorCount)));
+      flSpan.title = tl('2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction');
+    }
+
+    var table = resultsDiv.appendChild(mk('table', 'aucTable'));
+    var thead = table.appendChild(doc.createElement('thead'));
+    thead.innerHTML = '<tr><th>' + escapeHtml(tl('Date')) + '</th><th>' + escapeHtml(tl('Source')) + '</th><th>' + escapeHtml(tl('Thread')) +
+      '</th><th>' + escapeHtml(tl('Equipment')) + '</th><th>' + escapeHtml(tl('Price')) + '</th></tr>';
+    thead.children[0].children[0].addEventListener('click', function() {
+      aucState.sort = aucState.sort === 'date-desc' ? 'date-asc' : 'date-desc';
+      aucSortSel.value = aucState.sort;
+      renderAuctionTable(matched, lastWarnings, lastSourceSummary);
+    });
+    thead.children[0].children[4].addEventListener('click', function() {
+      aucState.sort = aucState.sort === 'price-desc' ? 'price-asc' : 'price-desc';
+      aucSortSel.value = aucState.sort;
+      renderAuctionTable(matched, lastWarnings, lastSourceSummary);
+    });
+
+    var tbody = table.appendChild(doc.createElement('tbody'));
+    var BATCH_SIZE = 500;
+    var rendered = 0;
+
+    function appendBatch(limit) {
+      var frag = doc.createDocumentFragment();
+      var end = Math.min(sorted.length, limit);
+      for (var i = rendered; i < end; i++) {
+        var r = sorted[i];
+        var tr = doc.createElement('tr');
+        tr.appendChild(doc.createElement('td')).textContent = formatAuctionDate(r.ts);
+
+        var srcTd = tr.appendChild(doc.createElement('td'));
+        srcTd.appendChild(mk('span', 'aucSrc', AUCTION_SOURCE_LABELS[r.src] || r.src));
+
+        var threadTd = tr.appendChild(doc.createElement('td'));
+        threadTd.title = r.threadName;
+        if (r.threadUrl && isAllowedForumUrl(r.threadUrl)) {
+          var ta = doc.createElement('a');
+          ta.href = r.threadUrl;
+          ta.target = '_blank';
+          ta.textContent = r.threadName || r.threadUrl;
+          ta.onclick = linkClickPopup;
+          threadTd.appendChild(ta);
+        } else {
+          threadTd.textContent = r.threadName;
+        }
+
+        var eqTd = tr.appendChild(doc.createElement('td'));
+        eqTd.title = r.name;
+        var eqHref = auctionEquipUrl(r.eid, r.key, r.isIsekai);
+        if (isAllowedHvUrl(eqHref)) {
+          var ea = doc.createElement('a');
+          ea.href = eqHref;
+          ea.target = '_blank';
+          ea.dataset.windowFlags = 'popup,width=450,height=520';
+          ea.textContent = r.name;
+          ea.onclick = linkClickPopup;
+          eqTd.appendChild(ea);
+        } else {
+          eqTd.textContent = r.name;
+        }
+
+        var priceTd = tr.appendChild(doc.createElement('td'));
+        var priceLabel = formatCredits(r.price);
+        if (r.priceKind === 's') {
+          priceTd.className = 'aucFloor';
+          priceTd.textContent = '≥ ' + priceLabel;
+          priceTd.title = Number(r.price).toLocaleString() + 'c — ' + tl('2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction');
+        } else {
+          priceTd.textContent = priceLabel;
+          priceTd.title = Number(r.price).toLocaleString() + 'c';
+        }
+        frag.appendChild(tr);
+      }
+      tbody.appendChild(frag);
+      rendered = end;
+      updatePager();
+    }
+
+    var pagerDiv = resultsDiv.appendChild(mk('div', 'aucPager'));
+    function updatePager() {
+      pagerDiv.innerHTML = '';
+      if (rendered >= sorted.length) return;
+      pagerDiv.appendChild(mk('span', '', tl('Showing {0} of {1} results', rendered, sorted.length)));
+      var moreBtn = pagerDiv.appendChild(mk('button', 'ssBtn', tl('Load more (+{0})', Math.min(BATCH_SIZE, sorted.length - rendered))));
+      moreBtn.addEventListener('click', function() { appendBatch(rendered + BATCH_SIZE); });
+      var allBtn = pagerDiv.appendChild(mk('button', 'ssBtn', tl('Show all ({0})', sorted.length)));
+      allBtn.addEventListener('click', function() { appendBatch(sorted.length); });
+    }
+
+    appendBatch(BATCH_SIZE);
+  }
+
+  async function runAuctionSearch() {
+    var q = String(aucState.keyword || '').trim();
+    if (q.length > 0 && q.length < 3) {
+      showMessage(tl('Keyword is too short: use at least 3 characters, or leave it empty'), true);
+      return;
+    }
+    var pMin = parsePriceAmount(aucState.priceMin);
+    var pMax = parsePriceAmount(aucState.priceMax);
+    if (pMin !== null && pMax !== null && pMin > pMax) {
+      showMessage(tl('Price min cannot be greater than price max'), true);
+      return;
+    }
+    var matcher = null;
+    try {
+      matcher = buildKeywordMatcher(q, aucState.useRE === true);
+    } catch (regexErr) {
+      showMessage(tl('Invalid regular expression: {0}', regexErr && regexErr.message ? regexErr.message : String(regexErr)), true);
+      return;
+    }
+
+    var f = JSON.parse(JSON.stringify(aucState));
+    var nowSec = Math.floor(Date.now() / 1000);
+    var dateBounds = computeAuctionDateBounds(f, nowSec);
+    if (dateBounds.invalidOrder) {
+      showMessage(tl('Start date cannot be after end date'), true);
+      return;
+    }
+    var minTs = dateBounds.minTs;
+    var maxTs = dateBounds.maxTs;
+
+    // Default track: search local compressed IndexedDB (zero external API calls; SMS-USR-101)
+    if (!f.onlineQuery) {
+      if (inProgress !== false || isUpdatingDb) {
+        showMessage(tl('Another transaction is in progress, please wait and press Search again'), true);
+        return;
+      }
+      updateAucTabTitle();
+      showMessage(tl('Searching...'), false);
+      updateMatchCount('…');
+
+      function filterLocalAuctionDb(dbObj) {
+        auctionDbCache = dbObj;
+        var threads = Array.isArray(dbObj.threads) ? dbObj.threads : [];
+        var records = Array.isArray(dbObj.records) ? dbObj.records : [];
+        syncCustomSourcesFromDb(threads);
+        if (!records.length) {
+          updateMatchCount(0);
+          showMessage(tl('Auction History DB is not downloaded yet. Click "Update Auction DB" above to download, or tick "Online Query" to search live APIs.'), false);
+          return;
+        }
+        var needEquipFilter = equipFilterIsActive(f);
+        var titleSub = String(f.threadTitle || '').trim().toLowerCase();
+        var matched = [];
+        var countsBySrc = {};
+
+        for (var i = 0; i < records.length; i++) {
+          var rec = records[i];
+          var t = threads[rec[0]];
+          if (!t) continue;
+          var src = t[0] || '';
+          var threadName = t[1] || '';
+          var threadUrl = t[2] || '';
+          var ts = Number(t[3]) || 0;
+          var name = rec[1] || '';
+          var eid = rec[2];
+          var key = rec[3] || '';
+          var isIsekai = !!rec[4];
+          var price = Number(rec[5]) || 0;
+          var priceKind = rec[6] || 'f';
+
+          if (minTs && ts < minTs) continue;
+          if (maxTs && ts > maxTs) continue;
+          if (f.source && src !== f.source) continue;
+          if (f.world === 'main' && isIsekai) continue;
+          if (f.world === 'isekai' && !isIsekai) continue;
+          if (titleSub && threadName.toLowerCase().indexOf(titleSub) === -1) continue;
+          if (matcher && !matcher(name)) continue;
+          if (needEquipFilter && !matchEquipFilter(f, getEquipDescByName(name), price)) continue;
+
+          matched.push({
+            src: src,
+            threadName: threadName,
+            threadUrl: threadUrl,
+            ts: ts,
+            name: name,
+            eid: eid,
+            key: key,
+            isIsekai: isIsekai,
+            price: price,
+            priceKind: priceKind
+          });
+          countsBySrc[src] = (countsBySrc[src] || 0) + 1;
+        }
+        var srcOrder = ['sirius', 'lisieuxing', 'ngnlayy', 'hvea', 'super', 'kedama', 'misc', 'forum'];
+        Object.keys(countsBySrc).forEach(function(s) {
+          if (srcOrder.indexOf(s) === -1) srcOrder.push(s);
+        });
+        var srcParts = srcOrder.filter(function(s) { return countsBySrc[s] > 0; }).map(function(s) {
+          return (AUCTION_SOURCE_LABELS[s] || s) + ': ' + countsBySrc[s];
+        });
+        var summary = tl('Local DB ({0} records, {1} threads)', records.length, threads.length) + (srcParts.length ? ' — ' + srcParts.join(' · ') : '');
+        renderAuctionTable(matched, [], summary);
+      }
+
+      if (auctionDbCache && Array.isArray(auctionDbCache.records) && auctionDbCache.records.length) {
+        filterLocalAuctionDb(auctionDbCache);
+        return;
+      }
+      auctionDbGet(filterLocalAuctionDb, function(dbErr) {
+        showMessage(tl('Failed to open IndexedDB for {0}: {1}', tl('Auction History'), dbErr && dbErr.message ? dbErr.message : tl('Database error')), true);
+      });
+      return;
+    }
+
+    // Opt-in Online Query track: call AmyBotV2 & OpenData live APIs directly
+    if (f.source && LIVE_API_AUCTION_SOURCES.indexOf(f.source) === -1) {
+      updateMatchCount(0);
+      showMessage(tl('Forum Auction records are only available in Local DB mode. Untick "Online Query" to search them.'), true);
+      return;
+    }
+    var candidateSources = f.source ? [f.source] : LIVE_API_AUCTION_SOURCES.slice();
+    var activeSources = candidateSources.filter(function(src) {
+      if (minTs > 0 && AMYBOT_SOURCE_MAX_TS[src] && minTs > AMYBOT_SOURCE_MAX_TS[src]) return false;
+      if (maxTs > 0 && AMYBOT_SOURCE_MIN_TS[src] && maxTs < AMYBOT_SOURCE_MIN_TS[src]) return false;
+      return true;
+    });
+
+    var planInfo = buildAmyBotQueryPlans(f, MAX_AMYBOT_SUBQUERIES);
+    if (planInfo.impossible) {
+      updateAucTabTitle();
+      renderAuctionTable([], [], tl('Online Query (Live API)'));
+      return;
+    }
+
+    if (isAuctionQueryTooBroad(f, activeSources, minTs, maxTs, nowSec, planInfo)) {
+      if (planInfo.tooMany) {
+        showMessage(tl('Too many Online Query combinations ({0}, max {1}): narrow Equipment filter / Date range, or untick "Online Query" to search the Local DB.', planInfo.needed, MAX_AMYBOT_SUBQUERIES), true);
+      } else {
+        showMessage(tl('Query is too broad for full history: enter a keyword, pick Quality / Equipment filter, or narrow Source / Date range.'), true);
+      }
+      return;
+    }
+
+    var amyBotPlans = (planInfo.plans && planInfo.plans.length) ? planInfo.plans : [[]];
+    updateAucTabTitle();
+    var reqSeq = ++activeRequestSeq;
+    barSearch.disabled = true;
+    panelSearch.disabled = true;
+    showMessage(tl('Querying live APIs...'), false);
+    updateMatchCount('…');
+
+    try {
+      var taskDescriptors = [];
+      activeSources.forEach(function(src) {
+        if (src === 'hvea') {
+          taskDescriptors.push({
+            src: src,
+            run: function() {
+              return fetchOpenDataRowsLive(f, minTs, maxTs).then(function(res) {
+                return { src: src, rows: res.rows, partialWarnings: res.warnings };
+              });
+            }
+          });
+          return;
+        }
+        amyBotPlans.forEach(function(frags) {
+          var url = buildAmyBotQueryUrl(AMYBOT_API_BASE, src, f, minTs, frags);
+          taskDescriptors.push({
+            src: src,
+            run: function() {
+              return fetchJsonCached(url, auctionApiCache, url).then(function(raw) {
+                return { src: src, rows: normalizeAmyBotRows(src, raw, nowSec), partialWarnings: [] };
+              });
+            }
+          });
+        });
+      });
+
+      var totalTasks = taskDescriptors.length;
+      var completedTasks = 0;
+      var showProgress = totalTasks > activeSources.length;
+      var taskFns = taskDescriptors.map(function(desc) {
+        return function() {
+          return desc.run().finally(function() {
+            completedTasks++;
+            if (showProgress && reqSeq === activeRequestSeq && completedTasks < totalTasks) {
+              showMessage(tl('Querying live APIs ({0}/{1})...', completedTasks, totalTasks), false);
+            }
+          });
+        };
+      });
+
+      var settled = await runWithConcurrency(taskFns, AMYBOT_QUERY_CONCURRENCY);
+      if (reqSeq !== activeRequestSeq) return; // superseded by a newer search
+
+      var perSource = {};
+      activeSources.forEach(function(s) {
+        perSource[s] = { total: 0, ok: 0, failed: 0, firstErr: '', partialWarnings: [], rows: [] };
+      });
+      for (var i = 0; i < settled.length; i++) {
+        var sKey = taskDescriptors[i].src;
+        var st = perSource[sKey];
+        st.total++;
+        if (settled[i].status === 'fulfilled') {
+          st.ok++;
+          var val = settled[i].value;
+          st.rows = st.rows.concat(val.rows);
+          if (val.partialWarnings && val.partialWarnings.length) {
+            st.partialWarnings = st.partialWarnings.concat(val.partialWarnings);
+          }
+        } else {
+          st.failed++;
+          if (!st.firstErr) {
+            st.firstErr = settled[i].reason && settled[i].reason.message ? settled[i].reason.message : String(settled[i].reason);
+          }
+        }
+      }
+
+      var allRows = [];
+      var warnings = [];
+      var succeededSources = 0;
+      var countsBySrc = {};
+
+      activeSources.forEach(function(srcName) {
+        var label = AUCTION_SOURCE_LABELS[srcName] || srcName;
+        var st = perSource[srcName];
+        if (st.ok > 0) {
+          succeededSources++;
+          allRows = allRows.concat(st.rows);
+          if (st.failed > 0) {
+            warnings.push(label + ' (' + tl('{0}/{1} sub-queries failed: {2}', st.failed, st.total, st.firstErr) + ')');
+          }
+          if (st.partialWarnings.length) {
+            warnings.push(label + ' (' + st.partialWarnings.join(', ') + ')');
+          }
+        } else if (st.total > 0) {
+          warnings.push(label + ': ' + st.firstErr);
+        }
+      });
+
+      if (activeSources.length > 0 && succeededSources === 0) {
+        updateMatchCount(0);
+        showMessage(tl('All sources failed: {0}', warnings.join(' | ')), true);
+        return;
+      }
+
+      allRows = dedupeAuctionRows(allRows);
+      var needEquipFilter = equipFilterIsActive(f);
+      var titleSub = String(f.threadTitle || '').trim().toLowerCase();
+      var matched = [];
+      for (var j = 0; j < allRows.length; j++) {
+        var row = allRows[j];
+        if (minTs && row.ts < minTs) continue;
+        if (maxTs && row.ts > maxTs) continue;
+        if (f.world === 'main' && row.isIsekai) continue;
+        if (f.world === 'isekai' && !row.isIsekai) continue;
+        if (titleSub && row.threadName.toLowerCase().indexOf(titleSub) === -1) continue;
+        if (matcher && !matcher(row.name)) continue;
+        if (needEquipFilter && !matchEquipFilter(f, getEquipDescByName(row.name), row.price)) continue;
+        matched.push(row);
+        countsBySrc[row.src] = (countsBySrc[row.src] || 0) + 1;
+      }
+
+      var summaryParts = activeSources.filter(function(s) { return countsBySrc[s] > 0; }).map(function(s) {
+        return (AUCTION_SOURCE_LABELS[s] || s) + ': ' + countsBySrc[s];
+      });
+      var hasAmyBotSource = activeSources.some(function(s) { return s !== 'hvea'; });
+      var planNote = (hasAmyBotSource && amyBotPlans.length > 1) ? (' [' + tl('{0} sub-queries', amyBotPlans.length) + ']') : '';
+      var onlineSummary = tl('Online Query (Live API)') + planNote + (summaryParts.length ? ' — ' + summaryParts.join(' · ') : '');
+      renderAuctionTable(matched, warnings, onlineSummary);
+    } finally {
+      if (reqSeq === activeRequestSeq) {
+        barSearch.disabled = false;
+        panelSearch.disabled = false;
+      }
+    }
+  }
+
+  function runAuctionSearchFromBar() {
+    filterPanel.style.display = 'none';
+    updateAucFilterLabel();
+    runAuctionSearch();
+  }
+
+  if (params.run === '1') {
+    runAuctionSearch();
+  } else {
+    showMessage(tl('Set the conditions above, then press Search.'), false);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Per-Forum Cloud DB Update & Settings Bar Buttons (SMS-USR-020 ~ 040)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -2687,6 +4493,15 @@ function getForumAssetUrl(forumId) {
   }
   var repo = (settings.githubRepo || DEFAULT_SETTINGS.githubRepo).trim();
   // GitHub's own "latest release" link: every combined release carries all boards (SMS-EXP-051, 043)
+  return 'https://github.com/' + repo + '/releases/latest/download/' + assetName;
+}
+
+function getAuctionAssetUrl() {
+  var assetName = 'SmartSearch_auction.json';
+  if (settings.customBaseUrl && settings.customBaseUrl.trim()) {
+    return settings.customBaseUrl.trim().replace(/\/+$/, '') + '/' + assetName;
+  }
+  var repo = (settings.githubRepo || DEFAULT_SETTINGS.githubRepo).trim();
   return 'https://github.com/' + repo + '/releases/latest/download/' + assetName;
 }
 
@@ -2915,6 +4730,100 @@ async function updateCurrentForumDatabase() {
   }
 }
 
+async function resolveAuctionDownloadSource() {
+  var gzOk = canGunzip();
+  var url = getAuctionAssetUrl();
+  var via = (settings.customBaseUrl && String(settings.customBaseUrl).trim()) ? tl('custom base URL') : tl('latest release');
+  var manifest = null;
+  try {
+    manifest = await fetchLatestManifest();
+  } catch (manifestErr) {
+    console.warn('[SmartSearch] manifest.json unavailable, downloading Auction History DB directly', manifestErr);
+    return { url: url, gzUrl: gzOk ? url + '.gz' : '', version: '', via: tl('{0} (no manifest)', via) };
+  }
+  var entry = manifest.auction;
+  if (!entry || typeof entry !== 'object') {
+    throw new Error(tl('Auction History is not in the latest database release {0}', manifest.version || ''));
+  }
+  var remoteVer = String(entry.version || manifest.version || '');
+  return {
+    url: url,
+    gzUrl: gzOk && entry.asset_gz ? url + '.gz' : '',
+    version: remoteVer,
+    via: via + (manifest.version ? ' ' + manifest.version : '')
+  };
+}
+
+async function updateAuctionHistoryDatabase() {
+  if (inProgress !== false || isUpdatingDb) {
+    if (aucUiControls) aucUiControls.setStatus(tl('Busy, please wait...'));
+    return;
+  }
+  settings = loadSettings();
+  isUpdatingDb = true;
+  if (aucUiControls) {
+    aucUiControls.updateBtn.disabled = true;
+    aucUiControls.updateBtn.style.backgroundColor = '';
+    aucUiControls.updateBtn.style.color = '';
+    aucUiControls.updateBtn.textContent = tl('Downloading {0}...', tl('Auction History'));
+    aucUiControls.setStatus(tl('Downloading {0}...', 'SmartSearch_auction.json'));
+  }
+  var assetName = 'SmartSearch_auction.json';
+
+  try {
+    var source = await resolveAuctionDownloadSource();
+    var localVersion = (settings.forumVersions && settings.forumVersions.AUC) || '';
+    if (source.version && source.version === localVersion) {
+      if (aucUiControls) aucUiControls.refresh(tl('Already up to date ({0})', source.via));
+      return;
+    }
+    if (aucUiControls) aucUiControls.setStatus(tl('Downloading {0} from {1}...', assetName, source.via));
+    var json = await fetchForumBoard(source);
+    if (!json || json.key !== 'auction' || !Array.isArray(json.threads) || !Array.isArray(json.records)) {
+      throw new Error(tl('Invalid payload in {0}', assetName));
+    }
+    if (json.version && String(json.version) === localVersion) {
+      if (aucUiControls) aucUiControls.refresh(tl('Already up to date ({0})', source.via));
+      return;
+    }
+    var remoteVersion = String(source.version || json.version || formatTimestampVersion(new Date()));
+    await new Promise(function(resolve, reject) {
+      auctionDbGet(function(existing) {
+        var localCount = existing && Array.isArray(existing.records) ? existing.records.length : 0;
+        if (json.records.length === 0 && localCount > 0) {
+          reject(new Error(tl('Refusing empty Auction History snapshot ({0} has 0 records; keeping {1} local records)', assetName, localCount)));
+          return;
+        }
+        auctionDbSet({ version: remoteVersion, threads: json.threads, records: json.records }, resolve, reject);
+      }, reject);
+    });
+
+    var latestSettings = loadSettings();
+    if (!latestSettings.forumVersions) latestSettings.forumVersions = {};
+    latestSettings.forumVersions.AUC = remoteVersion;
+    saveSettings(latestSettings);
+    settings = latestSettings;
+    auctionDbCache = null;
+
+    if (aucUiControls) {
+      aucUiControls.refresh(tl('Update complete ✓ ({0} records, {1})', json.records.length, source.via));
+      aucUiControls.updateBtn.style.backgroundColor = '#33cccc';
+      aucUiControls.updateBtn.style.color = 'black';
+      aucUiControls.onUpdated();
+    }
+  } catch (err) {
+    console.error('[SmartSearch Auction DB Update Error]', err);
+    if (aucUiControls) {
+      aucUiControls.updateBtn.style.backgroundColor = '';
+      aucUiControls.updateBtn.style.color = '';
+      aucUiControls.refresh(err && err.message ? err.message : tl('Update failed'));
+    }
+  } finally {
+    isUpdatingDb = false;
+    if (aucUiControls) aucUiControls.updateBtn.disabled = false;
+  }
+}
+
 function formatTimestampVersion(d) {
   return d.getFullYear() +
     ('0' + (d.getMonth() + 1)).slice(-2) +
@@ -3078,6 +4987,8 @@ function openSettingsModal() {
 
   var wtsVer = escapeHtml(formatVersionLabel(settings.forumVersions && settings.forumVersions['77']));
   var iskVer = escapeHtml(formatVersionLabel(settings.forumVersions && settings.forumVersions['90']));
+  var aucVer = escapeHtml(formatVersionLabel(settings.forumVersions && settings.forumVersions.AUC));
+  var modalBoardLabel = isAuctionHistoryPage ? tl('Auction History') : forumLabel;
   var daysLimitVal = clampDaysLimit(settings.daysAgoLimit);
   var lang = uiLanguage(settings);
   var languageOptions = UI_LANGUAGES.map(function(l) {
@@ -3086,7 +4997,7 @@ function openSettingsModal() {
 
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #555;padding-bottom:10px;margin-bottom:16px;">
-      <strong style="font-size:16px;color:#fff;">${tl('⚙️ SmartSearch-Cloud Settings (v{0} — Current Board: {1})', version, forumLabel)}</strong>
+      <strong style="font-size:16px;color:#fff;">${tl('⚙️ SmartSearch-Cloud Settings (v{0} — Current Board: {1})', version, modalBoardLabel)}</strong>
       <button id="ss-set-close-top" style="background:none;border:none;color:#aaa;font-size:20px;cursor:pointer;">×</button>
     </div>
 
@@ -3114,7 +5025,8 @@ function openSettingsModal() {
       <div style="color:#bbb;font-size:12px;margin-bottom:8px;">
         ${tl('Each forum board maintains its own isolated IndexedDB database and is only downloaded when you click <strong>Update Database</strong> inside that board:')}<br/>
         • <strong>WTS (77)</strong> [SmartSearchCloudDb_77]: ${wtsVer}<br/>
-        • <strong>ISK (90)</strong> [SmartSearchCloudDb_90]: ${iskVer}
+        • <strong>ISK (90)</strong> [SmartSearchCloudDb_90]: ${iskVer}<br/>
+        • <strong>${escapeHtml(tl('Auction History'))} (AUC)</strong> [SmartSearchCloudDb_AUC]: ${aucVer}
       </div>
       <div style="margin-top:6px;">
         <span>${tl('GitHub Repo (owner/name): ')}</span>
@@ -3184,8 +5096,12 @@ function openSettingsModal() {
       </div>
     </div>
 
+    <div style="font-size:12px;color:#b8c7cc;text-align:center;margin-bottom:12px;line-height:1.5;">
+      ${tl('Credits: Based on HV SmartSearch by Superlatanium & nekolor. Special thanks to {0} for providing the online API and source code for Auction History.', '<a href="https://forums.e-hentai.org/index.php?showuser=3950842" target="_blank" rel="noopener" style="color:#6ad4ff;">프레이</a>')}
+    </div>
+
     <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #555;padding-top:12px;">
-      <button id="ss-set-sync-now" style="background:#2d6a7a;color:#fff;border:1px solid #5bc0de;padding:6px 14px;cursor:pointer;">${tl('Save &amp; Update {0} DB Now', forumLabel)}</button>
+      <button id="ss-set-sync-now" style="background:#2d6a7a;color:#fff;border:1px solid #5bc0de;padding:6px 14px;cursor:pointer;">${tl('Save &amp; Update {0} DB Now', modalBoardLabel)}</button>
       <button id="ss-set-save" style="background:#3a5a40;color:#fff;border:1px solid #70a288;padding:6px 16px;cursor:pointer;">${tl('Save Settings')}</button>
       <button id="ss-set-cancel" style="background:#444;color:#ddd;border:1px solid #777;padding:6px 14px;cursor:pointer;">${tl('Close')}</button>
     </div>
@@ -3338,7 +5254,8 @@ function openSettingsModal() {
   panel.querySelector('#ss-set-sync-now').addEventListener('click', function() {
     if (!collectAndSave()) return;
     closeModal();
-    updateCurrentForumDatabase();
+    if (isAuctionHistoryPage) updateAuctionHistoryDatabase();
+    else updateCurrentForumDatabase();
   });
 
   overlay.addEventListener('click', function(e) {
@@ -3522,6 +5439,156 @@ function dbGet(callback, onError) {
   };
 }
 
+// Isolated IndexedDB helpers for Auction History (SmartSearchCloudDb_AUC, SMS-USR-101)
+function auctionDbDelete(callback, onError) {
+  inProgress = true;
+  var settled = false;
+  var req = window.indexedDB.deleteDatabase(AUCTION_DB_NAME);
+  req.onerror = function(event) {
+    if (settled) return;
+    settled = true;
+    inProgress = false;
+    var err = new Error(tl('Error deleting db {0}', event && event.target && event.target.errorCode));
+    error(err.message);
+    if (typeof onError === 'function') onError(err);
+  };
+  req.onblocked = function() {
+    if (settled) return;
+    settled = true;
+    inProgress = false;
+    var err = new Error(tl('Blocked deleting db {0}', AUCTION_DB_NAME));
+    error(err.message);
+    if (typeof onError === 'function') onError(err);
+  };
+  req.onsuccess = function() {
+    if (settled) return;
+    settled = true;
+    inProgress = false;
+    callback();
+  };
+}
+
+function auctionDbSet(obj, callback, onError) {
+  inProgress = true;
+  var settled = false;
+  function fail(msg) {
+    if (settled) return;
+    settled = true;
+    inProgress = false;
+    error(msg);
+    if (typeof onError === 'function') onError(new Error(msg));
+  }
+  var serialized;
+  try {
+    serialized = JSON.stringify(obj);
+  } catch (e) {
+    fail(tl('{0}: JSON stringify failed {1}', 'auctionDbSet', e && e.message ? e.message : String(e)));
+    return;
+  }
+  var dbRequest = window.indexedDB.open(AUCTION_DB_NAME, 2);
+  dbRequest.onupgradeneeded = function(event) {
+    var db = event.target.result;
+    if (!db.objectStoreNames.contains('SmartSearchObjectStore')) {
+      db.createObjectStore('SmartSearchObjectStore', { keyPath: 'SmartSearchObjectStoreKey', autoIncrement: true });
+    }
+  };
+  dbRequest.onblocked = function() {
+    fail(tl('{0}: Database blocked', 'auctionDbSet'));
+  };
+  dbRequest.onsuccess = function() {
+    var db = dbRequest.result;
+    var transaction = db.transaction(['SmartSearchObjectStore'], 'readwrite');
+    var objectStore = transaction.objectStore('SmartSearchObjectStore');
+    var putReq = objectStore.put({ SmartSearchObjectStoreKey: '1', obj: serialized });
+    transaction.oncomplete = function() {
+      if (settled) return;
+      settled = true;
+      try { db.close(); } catch (e) {}
+      inProgress = false;
+      callback();
+    };
+    putReq.onerror = function(event) {
+      try { db.close(); } catch (e) {}
+      fail(tl('{0}: Error on putReq {1}', 'auctionDbSet', event && event.target && event.target.errorCode));
+    };
+    transaction.onerror = function(event) {
+      try { db.close(); } catch (e) {}
+      fail(tl('{0}: Error on transaction {1}', 'auctionDbSet', event && event.target && event.target.errorCode));
+    };
+    transaction.onabort = function(event) {
+      try { db.close(); } catch (e) {}
+      fail(tl('{0}: Transaction aborted {1}', 'auctionDbSet', event && event.target && event.target.errorCode));
+    };
+  };
+  dbRequest.onerror = function(event) {
+    fail(tl('{0}: Error opening db {1}', 'auctionDbSet', event && event.target && event.target.errorCode));
+  };
+}
+
+function auctionDbGet(callback, onError) {
+  inProgress = true;
+  var settled = false;
+  function fail(msg) {
+    if (settled) return;
+    settled = true;
+    inProgress = false;
+    error(msg);
+    if (typeof onError === 'function') onError(new Error(msg));
+  }
+  var dbRequest = window.indexedDB.open(AUCTION_DB_NAME, 2);
+  dbRequest.onupgradeneeded = function(event) {
+    var db = event.target.result;
+    if (!db.objectStoreNames.contains('SmartSearchObjectStore')) {
+      db.createObjectStore('SmartSearchObjectStore', { keyPath: 'SmartSearchObjectStoreKey', autoIncrement: true });
+    }
+  };
+  dbRequest.onblocked = function() {
+    fail(tl('{0}: Database blocked', 'auctionDbGet'));
+  };
+  dbRequest.onsuccess = function() {
+    var db = dbRequest.result;
+    var transaction = db.transaction(['SmartSearchObjectStore'], 'readonly');
+    var getRequest = transaction.objectStore('SmartSearchObjectStore').get('1');
+    getRequest.onsuccess = function() {
+      if (settled) return;
+      try { db.close(); } catch (e) {}
+      inProgress = false;
+      if (!getRequest.result || !getRequest.result.obj) {
+        settled = true;
+        callback({ version: '', threads: [], records: [] });
+        return;
+      }
+      var obj;
+      try {
+        obj = JSON.parse(getRequest.result.obj);
+      } catch (e) {
+        fail(tl('{0}: Failed to parse stored JSON', 'auctionDbGet'));
+        return;
+      }
+      if (!obj || typeof obj !== 'object') obj = { version: '', threads: [], records: [] };
+      if (!Array.isArray(obj.threads)) obj.threads = [];
+      if (!Array.isArray(obj.records)) obj.records = [];
+      settled = true;
+      callback(obj);
+    };
+    getRequest.onerror = function(event) {
+      try { db.close(); } catch (e) {}
+      fail(tl('{0}: Error on getRequest {1}', 'auctionDbGet', event && event.target && event.target.errorCode));
+    };
+    transaction.onerror = function(event) {
+      try { db.close(); } catch (e) {}
+      fail(tl('{0}: Error on transaction {1}', 'auctionDbGet', event && event.target && event.target.errorCode));
+    };
+    transaction.onabort = function(event) {
+      try { db.close(); } catch (e) {}
+      fail(tl('{0}: Transaction aborted {1}', 'auctionDbGet', event && event.target && event.target.errorCode));
+    };
+  };
+  dbRequest.onerror = function(event) {
+    fail(tl('{0}: Error opening db {1}', 'auctionDbGet', event && event.target && event.target.errorCode));
+  };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // One-time cleanup of data left by the 2.x script (SMS-USR-078)
 // SmartSearch-Cloud never imports the original HV SmartSearch's data. It deletes only what 2.x created on this
@@ -3560,6 +5627,10 @@ function startSearchPage() {
   if (hash) history.replaceState(null, document.title, window.location.pathname + window.location.search);
   settings = loadSettings();
   applyRuntimeSettings();
+  if (isAuctionHistoryPage) {
+    buildAuctionHistoryPage(window, params);
+    return;
+  }
   var keyword = params.q || '';
   buildSearchPage(window, keyword, params.re === '1', params.run === '1' && !(keyword.length > 0 && keyword.length < 3));
 }
