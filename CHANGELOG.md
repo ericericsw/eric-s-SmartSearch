@@ -10,10 +10,10 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 ## [Unreleased]
 
 ### Added
-- _None yet_
+- **Auction History (`HVEquipAuction`) pricing mode & solo-bid floor support**: single-bid `SOLD` items from `FIRST_PRICE` sessions (including Isekai sessions) are now shown with `≥` starting-price floors (excluded from median), and tooltips distinguish 2nd-highest bid floors, solo-bid starting-price floors, `SECOND_PRICE` (Vickrey) exact prices, and `FIRST_PRICE_DISCLOSED` exact prices.
 
 ### Changed
-- _None yet_
+- **Faster Isekai Online Query**: when **World** / **Board** is set to **Isekai (`ISK`)**, **Online Query** automatically skips frozen main-world-only historical sources (`Super`, `Kedama`) so live Isekai queries run faster and are no longer blocked by the broad-query guard.
 
 ### Fixed
 - _None yet_
