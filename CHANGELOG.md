@@ -10,13 +10,34 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 ## [Unreleased]
 
 ### Added
+- _None yet_
+
+### Changed
+- _None yet_
+
+### Fixed
+- _None yet_
+
+---
+
+## [4.1.0] - 2026-12-22
+
+- **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.1.0/SmartSearch-Cloud.user.js>
+
+### Added
 - **Auction History (`HVEquipAuction`) pricing mode & solo-bid floor support**: single-bid `SOLD` items from `FIRST_PRICE` sessions (including Isekai sessions) are now shown with `≥` starting-price floors (excluded from median), and tooltips distinguish 2nd-highest bid floors, solo-bid starting-price floors, `SECOND_PRICE` (Vickrey) exact prices, and `FIRST_PRICE_DISCLOSED` exact prices.
 
 ### Changed
 - **Faster Isekai Online Query**: when **World** / **Board** is set to **Isekai (`ISK`)**, **Online Query** automatically skips frozen main-world-only historical sources (`Super`, `Kedama`) so live Isekai queries run faster and are no longer blocked by the broad-query guard.
 
 ### Fixed
-- _None yet_
+- **MM / Forum buttons clicked in quick succession**: each new tab is now filled with the equipment you clicked for that tab. Before, opening a second one before the first had loaded could fill both tabs with the second seller's message.
+- **Update Auction DB** no longer ends with "Another transaction is in progress" in place of the results after a successful download.
+- **Auction History**: a slow **Online Query** reply no longer overwrites a newer search, and switching **Board** while the first online search is still running searches again for that board.
+- **Auction History**: pressing **Update Auction DB** after another tab already downloaded the new data now makes this tab use it too.
+- Clicking the **Price** column header sorts prices written with a decimal comma (`1,5m`) correctly, the same as the sort menu.
+- The **Thread title** filter still applies when **Lowest EID** is empty.
+- **Update Database** / **Update Auction DB** now always downloads when this browser has no local data, for example after clearing the browser's site data. Before, it could say "Already up to date" while searches found nothing.
 
 ---
 
