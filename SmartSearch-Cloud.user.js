@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     4.0.0
+// @version     4.1.0
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -29,7 +29,7 @@
 // - Auction History online API & reference source code: 프레이 (https://forums.e-hentai.org/index.php?showuser=3950842)
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.0.0';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.1.0';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -441,7 +441,14 @@ var I18N_ZH = {
   'Min–Max': '最低–最高',
   'Latest': '最近得標',
   '(+{0} sealed-bid floor ≥ excluded from median)': '（另含 {0} 筆密封標下限 ≥，未計入中位數）',
+  'Sealed-bid floor price ≥ (2nd-highest valid bid or solo-bid start price; excluded from median)': '第一價格密封標下限 ≥（第 2 高有效出價或單人得標起標價；未計入中位數）',
   '2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction': '第一價格密封標的第 2 高有效出價（成交價下限 ≥）',
+  'Starting price (solo-bid floor ≥) from a first-price sealed-bid auction': '第一價格密封標的起標價（單人出價得標，成交價下限 ≥）',
+  'Second-price (Vickrey) sealed-bid auction: exact price paid': '第二價格密封標：確切實付成交價',
+  'First-price disclosed sealed-bid auction: exact price paid': '第一價格（公開成交價）密封標：確切實付成交價',
+  'First-price sealed-bid': '第一價格密封標',
+  'Second-price (Vickrey)': '第二價格（Vickrey）',
+  'First-price (disclosed)': '第一價格（公開成交價）',
   'Showing {0} of {1} results': '顯示前 {0} 筆，共 {1} 筆結果',
   'Load more (+{0})': '載入更多（+{0}）',
   'Show all ({0})': '顯示全部（{0}）',
@@ -621,22 +628,26 @@ function storeWtbDraft(draft) {
 }
 
 function takeWtbDraft(kind) {
+  // The hash belongs to the click that opened this tab. GM storage holds one draft for every tab, so a second click
+  // overwrites it before the first tab has loaded: only fall back to it when the hash is gone (e.g. a redirect ate it).
   var draft = null;
+  var hashRaw = null;
+  if (window.location.hash.indexOf(WTB_DRAFT_HASH) === 0) {
+    try {
+      hashRaw = decodeURIComponent(window.location.hash.slice(WTB_DRAFT_HASH.length));
+      draft = JSON.parse(hashRaw);
+    } catch (e) {}
+    history.replaceState(null, document.title, window.location.pathname + window.location.search);
+  }
   try {
     if (typeof GM_getValue === 'function') {
       var stored = GM_getValue(WTB_DRAFT_KEY, null);
-      if (stored) {
-        draft = JSON.parse(stored);
+      if (stored && (!draft || stored === hashRaw)) {
+        if (!draft) draft = JSON.parse(stored);
         if (typeof GM_deleteValue === 'function') GM_deleteValue(WTB_DRAFT_KEY);
       }
     }
   } catch (e) {}
-  if (window.location.hash.indexOf(WTB_DRAFT_HASH) === 0) {
-    try {
-      if (!draft) draft = JSON.parse(decodeURIComponent(window.location.hash.slice(WTB_DRAFT_HASH.length)));
-    } catch (e) {}
-    history.replaceState(null, document.title, window.location.pathname + window.location.search);
-  }
   if (!draft || draft.kind !== kind || !(Date.now() - Number(draft.at) < WTB_DRAFT_MAX_AGE_MS)) return null;
   return draft;
 }
@@ -705,6 +716,13 @@ var AMYBOT_SOURCE_MAX_TS = {
 // Sources with known start date: skip when maxTs is strictly older
 var AMYBOT_SOURCE_MIN_TS = {
   sirius: 1780272000  // 2026-06-01 UTC
+};
+// Frozen historical AmyBotV2 sources that contain only persistent (main-world) auctions (0 Isekai records):
+// skip them in Online Query when World = Isekai to avoid wasted requests and false broad-query blocks.
+// Active source `misc` stays included so Online Query remains aligned with Local DB if Isekai misc auctions appear later.
+var AMYBOT_MAIN_ONLY_SOURCES = {
+  super: true,
+  kedama: true
 };
 var LIVE_API_AUCTION_SOURCES = ['sirius', 'super', 'kedama', 'misc', 'hvea'];
 var AUCTION_INCOMPLETE_GRACE_SEC = 7 * 86400;
@@ -2372,13 +2390,7 @@ a:visited {color:#c06}
     var visibleEntries = [];
     function filterVisibleEntries() {
       visibleEntries = [];
-      var activeLowest = parseInt(lowestEidInput.value, 10);
-      if (isNaN(activeLowest)) {
-        filterEidResult.textContent = tl('lowestEid is not an integer');
-        visibleEntries = allEntries.slice();
-        updateMatchCount(visibleEntries.length);
-        return;
-      }
+      var activeLowest = parseInt(lowestEidInput.value, 10); // NaN hides nothing by EID; the title filter still applies
       var hideEidCount = 0;
       var hideTitleCount = 0;
       var filterVal = filterThreadInput.value ? filterThreadInput.value.toLowerCase() : '';
@@ -2401,7 +2413,9 @@ a:visited {color:#c06}
         }
         if (!hidden) visibleEntries.push(entry);
       }
-      if (hideEidCount === 0)
+      if (isNaN(activeLowest))
+        filterEidResult.textContent = tl('lowestEid is not an integer');
+      else if (hideEidCount === 0)
         filterEidResult.textContent = '';
       else
         filterEidResult.textContent = tl('{0} hidden', hideEidCount);
@@ -2633,26 +2647,11 @@ a:visited {color:#c06}
       renderVisibleEntries();
     });
 
-    // Sort by price
+    // Sort by price (same parsed amount as the price filter and the sort dropdown)
     table.children[0].children[0].children[4].addEventListener('click', function() {
-      function priceValue(priceText) {
-        if (!priceText)
-          return -999999;
-        priceText = priceText.replace(/,/g, '').toLowerCase();
-        var priceNumber;
-        try {
-          priceNumber = priceText.match(/\d+\.?(\d+)?/)[0];
-        } catch (err) {
-          return -499999;
-        }
-        if (priceText.substring(priceText.length - 1) === 'k')
-          priceNumber *= 1000;
-        else if (priceText.substring(priceText.length - 1) === 'm')
-          priceNumber *= 1000000;
-        return priceNumber / 1000000;
-      }
+      function priceValue(entry) { return entry.priceAmount === null ? -1 : entry.priceAmount; }
       visibleEntries.sort(byPriority(function(a, b) {
-        return priceValue(b.priceText) - priceValue(a.priceText);
+        return priceValue(b) - priceValue(a);
       }));
       renderVisibleEntries();
     });
@@ -3183,7 +3182,8 @@ function auctionRowDedupeKey(row) {
     String(row.eid || ''),
     String(row.ts || 0),
     String(row.price || 0),
-    row.priceKind || 'f'
+    row.priceKind || 'f',
+    row.floorBasis || ''
   ].join('|');
 }
 
@@ -3324,8 +3324,16 @@ function normalizeAmyBotRows(source, rawRows, nowSec) {
   return out;
 }
 
+function formatAuctionPricingMode(mode) {
+  if (mode === 'FIRST_PRICE') return tl('First-price sealed-bid');
+  if (mode === 'SECOND_PRICE') return tl('Second-price (Vickrey)');
+  if (mode === 'FIRST_PRICE_DISCLOSED') return tl('First-price (disclosed)');
+  return '';
+}
+
 // Normalize one HVEquipAuction OpenData session JSON (SMS-AUH-022):
-// SOLD only; winning_price -> priceKind 'f', else second_price -> priceKind 's' (floor >=).
+// SOLD only; winning_price -> priceKind 'f', else second_price -> priceKind 's' (floorBasis 'second'),
+// else start_price -> priceKind 's' (floorBasis 'start', solo-bid floor >=).
 function normalizeOpenDataSession(relPath, sessionData, indexEntry) {
   var out = [];
   if (!sessionData || typeof sessionData !== 'object' || !Array.isArray(sessionData.items)) return out;
@@ -3335,6 +3343,7 @@ function normalizeOpenDataSession(relPath, sessionData, indexEntry) {
   var sessionNo = String(sessionData.session_no || meta.session_no || relPath).trim();
   var threadName = 'HVEquipAuction (' + worldLabel + ') #' + sessionNo;
   var threadUrl = String(sessionData.thread_url || meta.thread_url || '').trim();
+  var pricingMode = String(sessionData.pricing_mode || meta.pricing_mode || '').trim().toUpperCase() || 'FIRST_PRICE';
   var ts = parseIsoToUnixSec(sessionData.bidding_end || meta.bidding_end || sessionData.bidding_start || meta.bidding_start);
   if (ts <= 0) return out;
   for (var i = 0; i < sessionData.items.length; i++) {
@@ -3343,14 +3352,21 @@ function normalizeOpenDataSession(relPath, sessionData, indexEntry) {
     if (String(item.outcome || '').trim().toUpperCase() !== 'SOLD') continue;
     var winP = Number(item.winning_price);
     var secP = Number(item.second_price);
+    var startP = Number(item.start_price);
     var price = 0;
     var priceKind = 'f';
+    var floorBasis = '';
     if (isFinite(winP) && winP > 0) {
       price = Math.round(winP);
       priceKind = 'f';
     } else if (isFinite(secP) && secP > 0) {
       price = Math.round(secP);
       priceKind = 's';
+      floorBasis = 'second';
+    } else if (isFinite(startP) && startP > 0) {
+      price = Math.round(startP);
+      priceKind = 's';
+      floorBasis = 'start';
     } else {
       continue;
     }
@@ -3367,7 +3383,9 @@ function normalizeOpenDataSession(relPath, sessionData, indexEntry) {
       key: eq.key,
       isIsekai: !!eq.isIsekai,
       price: price,
-      priceKind: priceKind
+      priceKind: priceKind,
+      floorBasis: floorBasis,
+      pricingMode: pricingMode
     });
   }
   return out;
@@ -3647,7 +3665,8 @@ a:visited {color:#c06;}
     try {
       w.history.replaceState(null, doc.title, auctionHistoryUrl(null, normalized));
     } catch (e) {}
-    if (shouldReSearch && lastMatchedRows !== null) {
+    // barSearch.disabled: the first online search is still pending, so there are no rows yet
+    if (shouldReSearch && (lastMatchedRows !== null || barSearch.disabled)) {
       runAuctionSearch();
     }
   }
@@ -4063,7 +4082,7 @@ a:visited {color:#c06;}
     }
     if (st.floorCount > 0) {
       var flSpan = statsBar.appendChild(mk('span', 'aucFloor', tl('(+{0} sealed-bid floor ≥ excluded from median)', st.floorCount)));
-      flSpan.title = tl('2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction');
+      flSpan.title = tl('Sealed-bid floor price ≥ (2nd-highest valid bid or solo-bid start price; excluded from median)');
     }
 
     var table = resultsDiv.appendChild(mk('table', 'aucTable'));
@@ -4097,7 +4116,8 @@ a:visited {color:#c06;}
         srcTd.appendChild(mk('span', 'aucSrc', AUCTION_SOURCE_LABELS[r.src] || r.src));
 
         var threadTd = tr.appendChild(doc.createElement('td'));
-        threadTd.title = r.threadName;
+        var modeLabel = formatAuctionPricingMode(r.pricingMode);
+        threadTd.title = modeLabel ? (r.threadName + ' — ' + modeLabel) : r.threadName;
         if (r.threadUrl && isAllowedForumUrl(r.threadUrl)) {
           var ta = doc.createElement('a');
           ta.href = r.threadUrl;
@@ -4129,10 +4149,20 @@ a:visited {color:#c06;}
         if (r.priceKind === 's') {
           priceTd.className = 'aucFloor';
           priceTd.textContent = '≥ ' + priceLabel;
-          priceTd.title = Number(r.price).toLocaleString() + 'c — ' + tl('2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction');
+          priceTd.title = Number(r.price).toLocaleString() + 'c — ' + (
+            r.floorBasis === 'start'
+              ? tl('Starting price (solo-bid floor ≥) from a first-price sealed-bid auction')
+              : tl('2nd-highest valid bid (floor price ≥) from a first-price sealed-bid auction')
+          );
         } else {
           priceTd.textContent = priceLabel;
-          priceTd.title = Number(r.price).toLocaleString() + 'c';
+          if (r.pricingMode === 'SECOND_PRICE') {
+            priceTd.title = Number(r.price).toLocaleString() + 'c — ' + tl('Second-price (Vickrey) sealed-bid auction: exact price paid');
+          } else if (r.pricingMode === 'FIRST_PRICE_DISCLOSED') {
+            priceTd.title = Number(r.price).toLocaleString() + 'c — ' + tl('First-price disclosed sealed-bid auction: exact price paid');
+          } else {
+            priceTd.title = Number(r.price).toLocaleString() + 'c';
+          }
         }
         frag.appendChild(tr);
       }
@@ -4156,6 +4186,10 @@ a:visited {color:#c06;}
   }
 
   async function runAuctionSearch() {
+    // Every search, local or online, supersedes a pending one: a late online reply must not overwrite newer results
+    var reqSeq = ++activeRequestSeq;
+    barSearch.disabled = false;
+    panelSearch.disabled = false;
     var q = String(aucState.keyword || '').trim();
     if (q.length > 0 && q.length < 3) {
       showMessage(tl('Keyword is too short: use at least 3 characters, or leave it empty'), true);
@@ -4218,12 +4252,14 @@ a:visited {color:#c06;}
           var threadName = t[1] || '';
           var threadUrl = t[2] || '';
           var ts = Number(t[3]) || 0;
+          var pricingMode = String(t[4] || '').trim().toUpperCase();
           var name = rec[1] || '';
           var eid = rec[2];
           var key = rec[3] || '';
           var isIsekai = !!rec[4];
           var price = Number(rec[5]) || 0;
           var priceKind = rec[6] || 'f';
+          var floorBasis = priceKind === 's' ? (rec[7] === 'r' ? 'start' : 'second') : '';
 
           if (minTs && ts < minTs) continue;
           if (maxTs && ts > maxTs) continue;
@@ -4244,7 +4280,9 @@ a:visited {color:#c06;}
             key: key,
             isIsekai: isIsekai,
             price: price,
-            priceKind: priceKind
+            priceKind: priceKind,
+            floorBasis: floorBasis,
+            pricingMode: pricingMode
           });
           countsBySrc[src] = (countsBySrc[src] || 0) + 1;
         }
@@ -4263,7 +4301,10 @@ a:visited {color:#c06;}
         filterLocalAuctionDb(auctionDbCache);
         return;
       }
-      auctionDbGet(filterLocalAuctionDb, function(dbErr) {
+      auctionDbGet(function(dbObj) {
+        if (reqSeq === activeRequestSeq) filterLocalAuctionDb(dbObj);
+      }, function(dbErr) {
+        if (reqSeq !== activeRequestSeq) return;
         showMessage(tl('Failed to open IndexedDB for {0}: {1}', tl('Auction History'), dbErr && dbErr.message ? dbErr.message : tl('Database error')), true);
       });
       return;
@@ -4277,6 +4318,7 @@ a:visited {color:#c06;}
     }
     var candidateSources = f.source ? [f.source] : LIVE_API_AUCTION_SOURCES.slice();
     var activeSources = candidateSources.filter(function(src) {
+      if (f.world === 'isekai' && AMYBOT_MAIN_ONLY_SOURCES[src]) return false;
       if (minTs > 0 && AMYBOT_SOURCE_MAX_TS[src] && minTs > AMYBOT_SOURCE_MAX_TS[src]) return false;
       if (maxTs > 0 && AMYBOT_SOURCE_MIN_TS[src] && maxTs < AMYBOT_SOURCE_MIN_TS[src]) return false;
       return true;
@@ -4300,7 +4342,6 @@ a:visited {color:#c06;}
 
     var amyBotPlans = (planInfo.plans && planInfo.plans.length) ? planInfo.plans : [[]];
     updateAucTabTitle();
-    var reqSeq = ++activeRequestSeq;
     barSearch.disabled = true;
     panelSearch.disabled = true;
     showMessage(tl('Querying live APIs...'), false);
@@ -4641,6 +4682,13 @@ async function resolveForumDownloadSource(forumId) {
   };
 }
 
+// The recorded version only counts while this browser still holds the data: clearing site data drops IndexedDB,
+// but the version lives in the script manager's storage and survives (SMS-USR-084)
+async function versionIfStored(version, readDb, hasData) {
+  if (!version) return '';
+  return hasData(await new Promise(readDb)) ? version : '';
+}
+
 async function updateCurrentForumDatabase() {
   if (inProgress !== false || isUpdatingDb) {
     updateStatusSpan(tl('Busy, please wait...'));
@@ -4658,7 +4706,9 @@ async function updateCurrentForumDatabase() {
   try {
     // Only the current forum board, version from the latest release's manifest.json (SMS-USR-084)
     var source = await resolveForumDownloadSource(forum);
-    var localVersion = (settings.forumVersions && settings.forumVersions[forum]) || '';
+    var localVersion = await versionIfStored(settings.forumVersions && settings.forumVersions[forum], dbGet, function(obj) {
+      return Object.keys(obj[forum] || {}).length > 0;
+    });
     if (source.version && source.version === localVersion) {
       refreshDbButtonLabel();
       updateStatusSpan(tl('Already up to date ({0})', source.via));
@@ -4772,8 +4822,11 @@ async function updateAuctionHistoryDatabase() {
 
   try {
     var source = await resolveAuctionDownloadSource();
-    var localVersion = (settings.forumVersions && settings.forumVersions.AUC) || '';
+    var localVersion = await versionIfStored(settings.forumVersions && settings.forumVersions.AUC, auctionDbGet, function(obj) {
+      return Array.isArray(obj.records) && obj.records.length > 0;
+    });
     if (source.version && source.version === localVersion) {
+      auctionDbCache = null; // another tab may have downloaded it
       if (aucUiControls) aucUiControls.refresh(tl('Already up to date ({0})', source.via));
       return;
     }
@@ -4783,6 +4836,7 @@ async function updateAuctionHistoryDatabase() {
       throw new Error(tl('Invalid payload in {0}', assetName));
     }
     if (json.version && String(json.version) === localVersion) {
+      auctionDbCache = null;
       if (aucUiControls) aucUiControls.refresh(tl('Already up to date ({0})', source.via));
       return;
     }
@@ -4809,6 +4863,7 @@ async function updateAuctionHistoryDatabase() {
       aucUiControls.refresh(tl('Update complete ✓ ({0} records, {1})', json.records.length, source.via));
       aucUiControls.updateBtn.style.backgroundColor = '#33cccc';
       aucUiControls.updateBtn.style.color = 'black';
+      isUpdatingDb = false; // the download is done: onUpdated() searches again and refuses while this is set
       aucUiControls.onUpdated();
     }
   } catch (err) {
