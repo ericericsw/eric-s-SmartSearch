@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     4.2.1
+// @version     4.2.2
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -29,7 +29,7 @@
 // - Auction History online API & reference source code: 프레이 (https://forums.e-hentai.org/index.php?showuser=3950842)
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.2.1';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.2.2';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -1109,6 +1109,8 @@ function linkClickPopup(e) {
 function isOpenAuctionThread(thread) {
   if (!thread || thread.locked === true) return false;
   var title = String(thread.title || '');
+  // HVEquipAuction stops taking bids at [Pending]: the bidding is over and only the deliveries are left
+  if (isShopThread(thread, AUCTION_SHOP) && /\[pending\]/i.test(title)) return false;
   return /auction/i.test(title) && !/\b(?:settled|finished)\b/i.test(title) && !isEndedThreadTitle(title);
 }
 
