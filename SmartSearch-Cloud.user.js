@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     4.1.0
+// @version     4.1.1
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -29,7 +29,7 @@
 // - Auction History online API & reference source code: 프레이 (https://forums.e-hentai.org/index.php?showuser=3950842)
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.1.0';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.1.1';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -206,7 +206,6 @@ var I18N_ZH = {
   'Poster': '發文者',
   'Thread': '討論串',
   'Line content': '內容',
-  'Thread saved': '討論串儲存',
   'Post edited': '貼文編輯',
   'Quality': '品質',
   'Ignore': '忽略',
@@ -1811,19 +1810,18 @@ td {padding:0 10px; overflow:hidden; white-space:nowrap;}
 .main th:nth-child(6) {width:90px; color:blue; text-decoration:underline; cursor:pointer;}
 .main th:nth-child(8) {width:110px;}
 .main td:nth-child(8) {text-align:center;}
-.main th:nth-child(9) {width:100px;}
+.main th:nth-child(9) {width:90px; color:blue; text-decoration:underline; cursor:pointer;}
 .main th:nth-child(10) {width:90px; color:blue; text-decoration:underline; cursor:pointer;}
-.main th:nth-child(11) {width:90px; color:blue; text-decoration:underline; cursor:pointer;}
-.main th:nth-child(12) {width:55px;}
-.main th:nth-child(13) {width:65px; color:blue; text-decoration:underline; cursor:pointer;}
-.main th:nth-child(14) {width:60px; color:blue; text-decoration:underline; cursor:pointer;}
-.main td:nth-child(13) {text-align:center;}
-.main td:nth-child(14) {text-align:right;}
-.main th:nth-child(15) {width:70px;}
+.main th:nth-child(11) {width:55px;}
+.main th:nth-child(12) {width:65px; color:blue; text-decoration:underline; cursor:pointer;}
+.main th:nth-child(13) {width:60px; color:blue; text-decoration:underline; cursor:pointer;}
+.main td:nth-child(12) {text-align:center;}
+.main td:nth-child(13) {text-align:right;}
+.main th:nth-child(14) {width:70px;}
 .main .st {display:none;}
 .showStats .main .st {display:table-cell;}
-.main {min-width:1060px;}
-.showStats .main {min-width:1390px;}
+.main {min-width:960px;}
+.showStats .main {min-width:1290px;}
 .ssFoldBtn {width:18px; height:18px; line-height:14px; padding:0; border:1px solid #6b8a94; border-radius:3px; background:#f4f9fa; color:#23404a; font-family:monospace; font-weight:bold; font-size:13px; cursor:pointer; vertical-align:middle;}
 .ssFoldBtn:hover {background:#2f5866; color:#fff; border-color:#2f5866;}
 .ssFoldCount {margin-left:3px; font-size:11px; color:#2f5866; font-weight:bold; cursor:pointer; vertical-align:middle;}
@@ -2288,7 +2286,7 @@ a:visited {color:#c06}
     var table = resultsDiv.appendChild(w.document.createElement('table'));
     table.className = 'main';
     table.appendChild(w.document.createElement('thead')).innerHTML = '<tr><th></th><th>' + tl('Poster') + '</th><th>' + tl('Thread') + '</th><th>eid</th><th>' + tl('Price') + '</th><th>' + tl('Level') +
-      '</th><th>' + tl('Line content') + '</th><th>WTB</th><th>' + tl('Thread saved') + '</th><th>' + tl('Post edited') + '</th><th class="st">' + tl('Quality') +
+      '</th><th>' + tl('Line content') + '</th><th>WTB</th><th>' + tl('Post edited') + '</th><th class="st">' + tl('Quality') +
       '</th><th class="st">PAB</th><th class="st">Roll%</th><th class="st">Base avg</th><th>' + tl('Ignore') + '</th></tr>';
     resultsDiv.className = tabState.showStats ? 'showStats' : '';
     var tbody = table.appendChild(w.document.createElement('tbody'));
@@ -2469,21 +2467,15 @@ a:visited {color:#c06}
       var wtbTd = tr.appendChild(w.document.createElement('td'));
       if (entry.equip && entry.equip.eid) addContactButtons(wtbTd, threadId, thread, entry.equip, entry.priceText, entry.line);
 
-      var warn1 = false;
-      var warn2 = false;
-      var agoObj = ago(thread.dateSaved);
-      tr.appendChild(w.document.createElement('td')).textContent = agoObj[0];
-      warn1 = agoObj[1];
-      agoObj = ago(post.lastEdited);
+      var agoObj = ago(post.lastEdited);
       tr.dataset.edited = post.lastEdited;
       tr.appendChild(w.document.createElement('td')).textContent = agoObj[0];
-      warn2 = agoObj[1];
-      if (warn1 || warn2)
+      if (agoObj[1])
         tr.className = 'warn';
       for (var sc = 0; sc < 4; sc++) tr.appendChild(w.document.createElement('td')).className = 'st';
       if (entry.item) {
         statCellTexts(entry.item).forEach(function(text, i) {
-          if (tr.children[10 + i]) tr.children[10 + i].textContent = text;
+          if (tr.children[9 + i]) tr.children[9 + i].textContent = text;
         });
       }
       var ignoreBtn = tr.appendChild(w.document.createElement('td')).appendChild(w.document.createElement('button'));
@@ -2665,7 +2657,7 @@ a:visited {color:#c06}
     });
 
     // Sort by date
-    table.children[0].children[0].children[9].addEventListener('click', function() {
+    table.children[0].children[0].children[8].addEventListener('click', function() {
       visibleEntries.sort(byPriority(function(a, b) {
         return b.edited - a.edited;
       }));
@@ -2697,13 +2689,13 @@ a:visited {color:#c06}
     }
 
     // Stats column headers sort high to low (SMS-USR-069)
-    [[10, 'quality-desc'], [12, 'roll-desc'], [13, 'avg-desc']].forEach(function(hs) {
+    [[9, 'quality-desc'], [11, 'roll-desc'], [12, 'avg-desc']].forEach(function(hs) {
       table.children[0].children[0].children[hs[0]].addEventListener('click', function() { applySort(hs[1]); });
     });
     applySortHook = applySort;
     ownerFoldHook = { collapseAll: collapseAllOwnerGroups, expandAll: expandAllOwnerGroups };
     if (f.sort) applySort(f.sort);
-    else table.children[0].children[0].children[9].click();
+    else table.children[0].children[0].children[8].click();
   }, function(dbErr) {
     resultsDiv.innerHTML = '';
     var dbErrHeading = resultsDiv.appendChild(w.document.createElement('h3'));
