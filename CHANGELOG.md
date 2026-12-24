@@ -16,7 +16,7 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 - _None yet_
 
 ### Fixed
-- _None yet_
+- **HVEquipAuction** equipment from closed sessions no longer shows the previous item's `3rd ...` bid line in front of it, and the date in that line is no longer taken as its price. This fix is in the database, so no script update is needed: press **Update Database** once a newer database is out.
 
 ---
 
