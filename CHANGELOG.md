@@ -16,6 +16,18 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 - _None yet_
 
 ### Fixed
+- _None yet_
+
+---
+
+## [4.1.1] - 2026-12-24
+
+- **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.1.1/SmartSearch-Cloud.user.js>
+
+### Changed
+- **For Sale** results no longer have the **Thread saved** column: every row showed the same time (when the database was built). Use **Post edited** to see how recent a post is; the old-post row color now depends on it alone.
+
+### Fixed
 - **HVEquipAuction** equipment from closed sessions no longer shows the previous item's `3rd ...` bid line in front of it, and the date in that line is no longer taken as its price. This fix is in the database, so no script update is needed: press **Update Database** once a newer database is out.
 
 ---
