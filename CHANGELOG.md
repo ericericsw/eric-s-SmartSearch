@@ -12,11 +12,25 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 ### Added
 - _None yet_
 
+---
+
+## [4.2.0] - 2026-12-24
+
+- **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.2.0/SmartSearch-Cloud.user.js>
+
 ### Changed
-- _None yet_
+- **Auctions still running now appear in For Sale results.** They were always hidden, because the forum pins them and their items stay with the sellers. To leave them out, set **Thread title** to **Excludes** with the text `auction`.
+- **MM** / **Forum** are greyed out for auctions that have ended, and **Forum** is greyed out for locked threads.
+- After **Update Database** or **Restore**, the results on the page are searched again by themselves.
+- Searching before the database is downloaded now tells you to press **Update Database** first, instead of showing 0 results.
+- **Line content** wraps, so equipment names and prices at the end of a line are no longer cut off.
 
 ### Fixed
-- _None yet_
+- The amount after `@` is now the price when a line has several amounts: `(upgrade cost 25m) @ 50m` was read as `25m`.
+- Prices in other units, such as `@25kpC`, are no longer read as 25 credits, and `@ 1,500,000` is no longer read as `1,500`.
+- Seller names that look like prices, such as `(seller: 7k7k...)`, are no longer read as the price.
+- Pressing **Ignore** on another row while the Ignore panel is open now switches the panel to that row. Before, it still offered to ignore the previous poster.
+- **Cancel** in the **Restore** prompt no longer clears the database by itself; it asks once more.
 
 ---
 
