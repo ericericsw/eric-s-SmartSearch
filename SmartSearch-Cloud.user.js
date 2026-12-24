@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     4.1.1
+// @version     4.2.0
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -29,7 +29,7 @@
 // - Auction History online API & reference source code: 프레이 (https://forums.e-hentai.org/index.php?showuser=3950842)
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.1.1';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.2.0';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -112,7 +112,8 @@ var I18N_ZH = {
   'Invalid JSON': 'JSON 格式錯誤',
   'Failed to parse the file\n\nSelect a valid SmartSearch_*.json file': '無法解析檔案\n\n請選擇有效的 SmartSearch_*.json 檔案',
   'This file is for forum {0}, but you are currently in {1}.\nPlease navigate to the matching forum board to restore it.': '這是 {0} 版塊的檔案，但你目前在 {1}。\n請到對應的版塊還原。',
-  '[OK] Just merge the file with the {0} database\n[Cancel] Clear the {0} database and replace with the file': '[確定] 把檔案合併進 {0} 資料庫\n[取消] 清空 {0} 資料庫，改用檔案內容',
+  '[OK] Just merge the file with the {0} database\n[Cancel] Other choices': '[確定] 把檔案合併進 {0} 資料庫\n[取消] 其他選擇',
+  '[OK] Clear the {0} database and replace with the file\n[Cancel] Do nothing': '[確定] 清空 {0} 資料庫，改用檔案內容\n[取消] 什麼都不做',
   'Restored {0} threads': '已還原 {0} 個討論串',
   'Restored {0} SmartSearch Database successfully': '已成功還原 {0} SmartSearch 資料庫',
   'Failed to save restored database: {0}': '還原的資料庫儲存失敗：{0}',
@@ -201,6 +202,7 @@ var I18N_ZH = {
   'Invalid regular expression: {0}': '正規表示式無效：{0}',
   'Searching...': '搜尋中…',
   '{0} threads saved in {1} database': '{1} 資料庫已儲存 {0} 個討論串',
+  'The {0} database is not downloaded yet. Click "Update Database" above to download it.': '尚未下載 {0} 資料庫。請點擊上方「更新資料庫」下載。',
   'lowestEid is not an integer': '最低 EID 不是整數',
   '{0} hidden': '已隱藏 {0}',
   'Poster': '發文者',
@@ -241,6 +243,8 @@ var I18N_ZH = {
   'The auction takes bids only by MoogleMail': '拍賣只受理 MoogleMail 出價',
   'Open a reply in this auction thread with the item code; add your bid': '開啟這個拍賣討論串的回覆頁並填好品項代碼，請自行補上出價',
   'Other auctions: reply in their thread': '其他拍賣請在其討論串回覆',
+  'This auction has ended': '這場拍賣已經結束',
+  'This thread is locked: replies are closed': '這個討論串已鎖定，無法回覆',
   'SmartSearch-Cloud filled this in. Check it, then send it yourself.': 'SmartSearch-Cloud 已自動填好內容，請確認後自行送出。',
   // Settings panel
   '⚙️ SmartSearch-Cloud Settings (v{0} — Current Board: {1})': '⚙️ SmartSearch-Cloud 設定（v{0} — 目前版塊：{1}）',
@@ -254,7 +258,7 @@ var I18N_ZH = {
   'GitHub Repo (owner/name): ': 'GitHub 儲存庫（owner/name）：',
   'Search Display &amp; Thread Filtering': '搜尋顯示與討論串過濾',
   'Exclude Pinned Threads': '排除置頂討論串',
-  'Hide forum announcement and pinned threads from search results.': '搜尋結果不顯示版塊公告與置頂討論串。',
+  'Hide forum announcement and pinned threads from search results. Auctions still running are always listed.': '搜尋結果不顯示版塊公告與置頂討論串；進行中的拍賣一律列出。',
   'Hide Locked Threads': '隱藏已鎖定的討論串',
   'Show Strikeouts': '顯示被 [s] 刪除線劃掉的裝備',
   'Wild Guess Price': '寬鬆猜測未標單位的價格數字',
@@ -589,6 +593,11 @@ function buildContactRequests(thread, eid, equipName, priceText, lineText) {
     return { mm: onlyForum, forum: { kind: 'reply', text: '[' + eid + '] ' + RENTAL_DAYS + 'days' } };
   }
   var text = String(lineText || '');
+  var isAuction = isShopThread(thread, AUCTION_SHOP) || /auction/i.test(String((thread && thread.title) || ''));
+  if (isAuction && !isOpenAuctionThread(thread)) {
+    var ended = { locked: 'This auction has ended' };
+    return { mm: ended, forum: ended };
+  }
   if (isShopThread(thread, AUCTION_SHOP)) {
     // Bids go by MoogleMail with the official item ID (AUC-CMD-100); forum replies are not taken (I-AUC-333)
     // World prefix: P (main world, D-624), I (Isekai); older main-world IDs have none
@@ -599,7 +608,7 @@ function buildContactRequests(thread, eid, equipName, priceText, lineText) {
       forum: { locked: 'The auction takes bids only by MoogleMail' }
     };
   }
-  if (/auction/i.test(String((thread && thread.title) || ''))) {
+  if (isAuction) {
     // Other auctions: forum only, with the line's own code (e.g. "[sola01] ...") or the EID; the bid is left to the player
     var code = text.match(/^\s*\[([^\]\s]+)\]/);
     return { mm: { locked: 'Other auctions: reply in their thread' }, forum: { kind: 'reply', text: (code ? code[1] : eid) + ' ' } };
@@ -609,7 +618,7 @@ function buildContactRequests(thread, eid, equipName, priceText, lineText) {
   var body = 'I Want to buy equip : ' + eid + (name ? ' ' + name : '') + (price ? ' @ ' + price : '');
   return {
     mm: { kind: 'mm', recipient: String((thread && thread.opName) || '').trim(), subject: 'WTB ' + eid, body: body },
-    forum: { kind: 'reply', text: body }
+    forum: thread && thread.locked === true ? { locked: 'This thread is locked: replies are closed' } : { kind: 'reply', text: body }
   };
 }
 
@@ -1094,9 +1103,17 @@ function linkClickPopup(e) {
   win.open(targetLink.href, '_blank', flags);
 }
 
+// An auction that is still running (SMS-USR-104). The forum pins it, and its items stay with their sellers instead of
+// the thread's poster until they are sold, so neither rule may hide it.
+function isOpenAuctionThread(thread) {
+  if (!thread || thread.locked === true) return false;
+  var title = String(thread.title || '');
+  return /auction/i.test(title) && !/\b(?:settled|finished)\b/i.test(title) && !isEndedThreadTitle(title);
+}
+
 function isThreadExcludedBySettings(thread) {
   if (!thread) return false;
-  if (settings.excludePinned) {
+  if (settings.excludePinned && !isOpenAuctionThread(thread)) {
     if (thread.pinned === true || /^Pinned:\s*/i.test(thread.title || '')) {
       return true;
     }
@@ -1505,14 +1522,15 @@ function isTradeableItem(item) {
 }
 
 // A listing line on WTS / Isekai Trade is shown only when it links an equipment that is Tradeable and, when the
-// backend checked the holder, held by the thread's poster (savedEquips[eid].own, SMS-EXP-028 / SMS-EQP-048)
+// backend checked the holder, held by the thread's poster (savedEquips[eid].own, SMS-EXP-028 / SMS-EQP-048).
+// Items of a running auction are held by their sellers, so the holder is not checked there (SMS-USR-104).
 function passesWtsRules(line, thread, savedEquips) {
   var eq = getEquipFromLink(line);
   if (!eq) return false;
   var item = savedEquips ? savedEquips[eq.eid] : null;
   if (!isTradeableItem(item)) return false;
   if (item.key && eq.key && String(item.key).toLowerCase() !== eq.key) return false;
-  if (item.own && item.own !== String((thread && thread.opUid) || '')) return false;
+  if (item.own && item.own !== String((thread && thread.opUid) || '') && !isOpenAuctionThread(thread)) return false;
   return true;
 }
 
@@ -1552,10 +1570,15 @@ function wildGuessText(line) {
 
 // Price text of one post line (also used to pre-filter lines before rendering)
 function linePriceText(line) {
+  line = String(line).replace(/\b(?:seller|buyer)\s*:\s*[^\s)]+/gi, '#'); // names may look like prices: '7k7k...' (SMS-USR-105)
   // Never start inside a number: '0.25m' is 0.25m, not '25m' (SMS-USR-100)
   var priceRe = line.replace(/start(\s?bid)?\s?:\s?[0-9,.]+\s?[kmc]/ig, '#').match(/(?<![\d.,])((?:[1-9]\d*|0(?=[\.,]\d))(?:[\.,]\d+)?\s?[kmc])(?:[^\w"]|$)/i);
+  // The amount after '@' is the asking price, whatever other amounts are on the line: '(upgrade cost 25m) @ 50m' (SMS-USR-105)
+  var askRe = line.match(/@\s?((?:[1-9]\d*|0(?=[\.,]\d))(?:[\.,]\d+)*\s?[kmc])(?:[^\w"]|$)/i);
+  if (askRe) priceRe = askRe;
   if (!priceRe)
-    priceRe = line.match(/@\s?([1-9]\d*(?:[\.,]\d+)?)/i);
+    // Without a unit: the whole number ('1,500,000'), and nothing when letters follow it ('@25kpC' is not 25 credits)
+    priceRe = line.match(/@\s?([1-9]\d*(?:[\.,]\d+)*)(?![\d.,]*[A-Za-z_])/i);
   if (!priceRe && wildGuess)
     // A bare number only: not glued to a word (seller names like "Jake643"), '=', '.' or another digit
     priceRe = wildGuessText(line).match(/(?:^|[^\w=.])([1-9]\d*(?:[\.,]\d+)?)([^\w"]|$)/i);
@@ -1774,6 +1797,8 @@ function buildSearchPage(w, forumQuery, useRegEx, runNow) {
   tabState.useRE = !!useRegEx;
   var applySortHook = null;
   var ownerFoldHook = null;
+  var hasSearched = false;
+  onForSaleDbChanged = function() { if (hasSearched) runSearch(); }; // (SMS-USR-106)
   function updateTabTitle() {
     w.document.title = (tabState.keyword || tl('Search')) + ' • SmartSearch-Cloud (' + forumLabel + ')';
   }
@@ -1820,8 +1845,9 @@ td {padding:0 10px; overflow:hidden; white-space:nowrap;}
 .main th:nth-child(14) {width:70px;}
 .main .st {display:none;}
 .showStats .main .st {display:table-cell;}
-.main {min-width:960px;}
-.showStats .main {min-width:1290px;}
+.main td:nth-child(7) {white-space:normal; overflow-wrap:anywhere;}
+.main {min-width:1160px;}
+.showStats .main {min-width:1400px;}
 .ssFoldBtn {width:18px; height:18px; line-height:14px; padding:0; border:1px solid #6b8a94; border-radius:3px; background:#f4f9fa; color:#23404a; font-family:monospace; font-weight:bold; font-size:13px; cursor:pointer; vertical-align:middle;}
 .ssFoldBtn:hover {background:#2f5866; color:#fff; border-color:#2f5866;}
 .ssFoldCount {margin-left:3px; font-size:11px; color:#2f5866; font-weight:bold; cursor:pointer; vertical-align:middle;}
@@ -2255,6 +2281,7 @@ a:visited {color:#c06}
   var filterActive = equipFilterIsActive(f);
   applySortHook = null;
   ownerFoldHook = null;
+  hasSearched = true;
   showResultsMessage(tl('Searching...'), false);
   updateMatchCount('…');
 
@@ -2263,6 +2290,11 @@ a:visited {color:#c06}
     if (!SmartSearch[forum]) SmartSearch[forum] = {};
     if (!SmartSearch.savedEquips) SmartSearch.savedEquips = {};
     if (!SmartSearch.ignored) SmartSearch.ignored = { threads: {}, posts: {} };
+    if (!Object.keys(SmartSearch[forum]).length) {
+      updateMatchCount(0);
+      showResultsMessage(tl('The {0} database is not downloaded yet. Click "Update Database" above to download it.', forumLabel), false);
+      return;
+    }
     resultsDiv.innerHTML = '';
 
     var navStrip = document.getElementById('navstrip');
@@ -2745,12 +2777,11 @@ a:visited {color:#c06}
 
   var ignoredDiv;
   function makeIgnoreInterface(threadId, post, str) {
-    if (ignoredDiv)
-      return;
-
     var thread = SmartSearch && SmartSearch[forum] && SmartSearch[forum][threadId];
     if (!thread)
       return;
+    // Always for the row just clicked: a panel left open would still offer to ignore the previous poster (SMS-USR-107)
+    if (ignoredDiv && ignoredDiv.parentNode) ignoredDiv.parentNode.removeChild(ignoredDiv);
 
     ignoredDiv = w.document.body.insertBefore(w.document.createElement('div'), w.document.body.children[0]);
     ignoredDiv.className = 'ignoredDiv';
@@ -4693,6 +4724,7 @@ async function updateCurrentForumDatabase() {
   updateDbBtn.style.color = '';
   updateDbBtn.textContent = tl('Downloading {0}...', forumLabel);
   var assetName = 'SmartSearch_' + forum + '.json';
+  var dbReady = false; // new data, or data another tab downloaded: the results on this page may be older
   updateStatusSpan(tl('Downloading {0}...', assetName));
 
   try {
@@ -4704,6 +4736,7 @@ async function updateCurrentForumDatabase() {
     if (source.version && source.version === localVersion) {
       refreshDbButtonLabel();
       updateStatusSpan(tl('Already up to date ({0})', source.via));
+      dbReady = true;
       return;
     }
     updateStatusSpan(tl('Downloading {0} from {1}...', assetName, source.via));
@@ -4718,6 +4751,7 @@ async function updateCurrentForumDatabase() {
     if (json.version && String(json.version) === localVersion) {
       refreshDbButtonLabel();
       updateStatusSpan(tl('Already up to date ({0})', source.via));
+      dbReady = true;
       return;
     }
     var remoteThreadCount = Object.keys(json.value).length;
@@ -4760,6 +4794,7 @@ async function updateCurrentForumDatabase() {
     refreshDbButtonLabel();
     updateDbBtn.style.cssText = (isSearchPage ? '' : 'margin-left:20px; ') + 'background-color:#33cccc; color:black;';
     updateStatusSpan(tl('Update complete ✓ ({0} threads, {1})', Object.keys(json.value).length, source.via));
+    dbReady = true;
   } catch (err) {
     console.error('[SmartSearch Update Error]', err);
     refreshDbButtonLabel();
@@ -4769,6 +4804,7 @@ async function updateCurrentForumDatabase() {
   } finally {
     isUpdatingDb = false;
     updateDbBtn.disabled = false;
+    if (dbReady && onForSaleDbChanged) onForSaleDbChanged();
   }
 }
 
@@ -4953,7 +4989,12 @@ manage.addEventListener('click', function() {
         return;
       }
       dbGet(function(obj) {
-        var replaceMode = !obj[json.key] || !confirm(tl('[OK] Just merge the file with the {0} database\n[Cancel] Clear the {0} database and replace with the file', forumLabel));
+        var replaceMode = !obj[json.key];
+        if (!replaceMode && !confirm(tl('[OK] Just merge the file with the {0} database\n[Cancel] Other choices', forumLabel))) {
+          // Cancel alone never clears anything (SMS-USR-107)
+          if (!confirm(tl('[OK] Clear the {0} database and replace with the file\n[Cancel] Do nothing', forumLabel))) return;
+          replaceMode = true;
+        }
         if (replaceMode) {
           obj[json.key] = {};
           obj.savedEquips = {};
@@ -4973,6 +5014,7 @@ manage.addEventListener('click', function() {
           }
           refreshDbButtonLabel();
           updateStatusSpan(tl('Restored {0} threads', Object.keys(json.value).length));
+          if (onForSaleDbChanged) onForSaleDbChanged();
           alert(tl('Restored {0} SmartSearch Database successfully', forumLabel));
         }, function(err) {
           alert(tl('Failed to save restored database: {0}', err && err.message ? err.message : tl('Database error')));
@@ -5086,7 +5128,7 @@ function openSettingsModal() {
       <label style="display:block;margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" id="ss-exclude-pinned" ${settings.excludePinned ? 'checked' : ''} />
         <strong>${tl('Exclude Pinned Threads')}</strong>
-        <div style="color:#aaa;font-size:12px;margin-left:22px;">${tl('Hide forum announcement and pinned threads from search results.')}</div>
+        <div style="color:#aaa;font-size:12px;margin-left:22px;">${tl('Hide forum announcement and pinned threads from search results. Auctions still running are always listed.')}</div>
       </label>
       <label style="display:block;margin-bottom:6px;cursor:pointer;">
         <input type="checkbox" id="ss-hide-locked" ${settings.hideLocked ? 'checked' : ''} />
@@ -5317,6 +5359,7 @@ function openSettingsModal() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 var isUpdatingDb = false;
+var onForSaleDbChanged = null; // set by the For Sale search page: searches again after its database changed (SMS-USR-106)
 var inProgress = false;
 
 function error(str) {
