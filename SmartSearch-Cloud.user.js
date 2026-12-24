@@ -8,7 +8,7 @@
 // @include     https://forums.e-hentai.org/index.php?act=post*
 // @include     https://hentaiverse.org/?s=Bazaar&ss=mm&filter=new*
 // @include     https://hentaiverse.org/isekai/?s=Bazaar&ss=mm&filter=new*
-// @version     4.2.0
+// @version     4.2.1
 // @grant       GM_registerMenuCommand
 // @grant       GM_xmlhttpRequest
 // @grant       GM_getValue
@@ -29,7 +29,7 @@
 // - Auction History online API & reference source code: 프레이 (https://forums.e-hentai.org/index.php?showuser=3950842)
 
 // Shown in the Settings panel title: read from the header's @version so the two never drift apart (SMS-USR-085)
-var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.2.0';
+var version = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '4.2.1';
 
 // Board 78 (WTB) is not supported for now: its posts only describe wanted equipment in free text (SMS-USR-080)
 const FORUM_LABELS = {
@@ -121,7 +121,7 @@ var I18N_ZH = {
   'Failed to read the file': '無法讀取檔案',
   'This will delete the {0} ({1}) Database in the browser.\nOther forum boards will NOT be affected.\nAre you sure?': '這會刪除瀏覽器中的 {0}（{1}）資料庫。\n其他版塊不受影響。\n確定要刪除嗎？',
   'Database deleted': '資料庫已刪除',
-  'Deleted {0} database.\nRefresh the page.': '已刪除 {0} 資料庫。\n請重新整理頁面。',
+  'Deleted {0} database.': '已刪除 {0} 資料庫。',
   'Error deleting db {0}': '刪除資料庫失敗 {0}',
   'Blocked deleting db {0}': '刪除資料庫 {0} 被阻擋',
   '{0}: JSON stringify failed {1}': '{0}：JSON 序列化失敗 {1}',
@@ -461,7 +461,8 @@ var I18N_ZH = {
   'Query is too broad for full history: enter a keyword, pick Quality / Equipment filter, or narrow Source / Date range.': '查詢範圍過廣：請輸入關鍵字、選擇品質／裝備篩選條件，或縮小來源／時間範圍後再搜尋。',
   'Some sources failed: {0}': '部分來源查詢失敗：{0}',
   'All sources failed: {0}': '所有來源查詢失敗：{0}',
-  'Price min cannot be greater than price max': '最低價格不可大於最高價格',
+  '{0}: cannot read "{1}" as a number': '{0}：看不懂「{1}」，請輸入數字',
+  '{0}: min cannot be greater than max': '{0}：最小值不可大於最大值',
   'Keyword, e.g. pha elem': '關鍵字，例如 pha elem',
   'Forum Auction records are only available in Local DB mode. Untick "Online Query" to search them.': '論壇自爬拍賣紀錄僅提供於本地資料庫模式。請取消勾選「線上查詢」以搜尋本地資料庫。',
   'Import DB': '匯入資料庫',
@@ -1557,7 +1558,7 @@ function wildGuessText(line) {
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\[[^\]\n]*\d[^\]\n]*\]/g, ' ')
     .replace(/\b(?:lv|lvl|level)\s*\.?\s*\d+/gi, ' ')
-    .replace(/\b(?:avg|ave|average|base)\s*[:=]?\s*-?\d+(?:\.\d+)?%?/gi, ' ')
+    .replace(/\b(?:avg|ave|average|base)\s*[:=]?\s*-?\d+(?:\.\d+)?%?(?:\s*\/\s*\d{1,3}(?:\.\d+)?%?(?![\d.,]*[\dkmc]))?/gi, ' ') // also "AVG: 40.3% / 182.1"
     .replace(/-?\d+(?:\.\d+)?\s*%/g, ' ')
     .replace(/\d+(?:[.,]\d+)?\s*(?:pts?|points?)\b/gi, ' ') // exchange-shop points, not prices
     .replace(/\b(?:seller|buyer|by)\s*:\s*[^\s)]+/gi, ' ')
@@ -1605,9 +1606,39 @@ function parseBound(text) {
   return isNaN(n) ? null : n;
 }
 
+// Why these range conditions cannot be used, or '' when they can (SMS-USR-108): a value that cannot be read would
+// otherwise be ignored without a word, and a reversed range would look like an empty result
+function rangeInputError(f) {
+  var ranges = [['Price', 'priceMin', 'priceMax', parsePriceAmount], ['Level', 'levelMin', 'levelMax', parseBound], ['Roll%', 'rollMin', 'rollMax', parseBound]];
+  for (var i = 0; i < ranges.length; i++) {
+    var label = tl(ranges[i][0]);
+    var bounds = [f[ranges[i][1]], f[ranges[i][2]]].map(function(raw) {
+      var text = String(raw == null ? '' : raw).trim();
+      return { text: text, value: text ? ranges[i][3](text) : null };
+    });
+    for (var j = 0; j < 2; j++) {
+      if (bounds[j].text && bounds[j].value === null) return tl('{0}: cannot read "{1}" as a number', label, bounds[j].text);
+    }
+    if (bounds[0].value !== null && bounds[1].value !== null && bounds[0].value > bounds[1].value) {
+      return tl('{0}: min cannot be greater than max', label);
+    }
+  }
+  return '';
+}
+
 function anyPicked(map) {
   return Object.keys(map || {}).some(function(k) { return !!map[k]; });
 }
+
+// Auction threads are typed by hand: 'The Shadowdancer', 'Nimble' or a leftover '[b]' are the same suffix as the
+// filter's 'the Shadowdancer' / 'the Nimble' (SMS-USR-110). An unknown suffix is kept as written.
+function suffixKey(suffix) {
+  return suffix.replace(/\[[^\]]*\]?/g, '').replace(/^\s*the\s+/i, '').trim().toLowerCase();
+}
+var EQUIP_SUFFIX_BY_KEY = {};
+EQUIP_SUFFIX_GROUPS.forEach(function(g) {
+  g.items.forEach(function(sx) { EQUIP_SUFFIX_BY_KEY[suffixKey(sx)] = sx; });
+});
 
 function normalizeEquipType(type) {
   var t = String(type || '').trim();
@@ -1632,6 +1663,7 @@ function describeEquip(item) {
   var ofIdx = name.indexOf(' of ');
   var head = ofIdx === -1 ? name : name.slice(0, ofIdx);
   var suffix = ofIdx === -1 ? '' : name.slice(ofIdx + 4).trim();
+  suffix = EQUIP_SUFFIX_BY_KEY[suffixKey(suffix)] || suffix;
   var words = head.split(/\s+/);
   var spaced = ' ' + head + ' ';
   var type = normalizeEquipType(item.type);
@@ -1775,7 +1807,7 @@ function openSearchTab(runNow) {
     entryBtn.disabled = false;
   }, 1500);
   var forumQuery = runNow ? input.value : '';
-  if (forumQuery) pushRecentSearch(forumQuery);
+  if (forumQuery.length >= 3) pushRecentSearch(forumQuery); // too short is refused below, so not worth keeping
   updateStorage();
   // An empty keyword lists every line with an equipment link (SMS-USR-061)
   if (forumQuery.length > 0 && forumQuery.length < 3) {
@@ -2236,7 +2268,9 @@ a:visited {color:#c06}
   function showResultsMessage(text, isError) {
     resultsDiv.innerHTML = '';
     var h = resultsDiv.appendChild(mk('h3', isError ? '' : 'ssHint', text));
-    if (isError) h.style.color = 'red';
+    if (!isError) return;
+    h.style.color = 'red';
+    matchCountEls.forEach(function(span) { span.textContent = ''; }); // not the previous search's count (SMS-USR-108)
   }
 
   function runSearchFromBar() {
@@ -2266,6 +2300,11 @@ a:visited {color:#c06}
     matcher = buildKeywordMatcher(popupQuery, tabState.useRE === true); // fuzzy unless RegEx (SMS-USR-082)
   } catch (regexErr) {
     showResultsMessage(tl('Invalid regular expression: {0}', regexErr && regexErr.message ? regexErr.message : String(regexErr)), true);
+    return;
+  }
+  var rangeError = rangeInputError(tabState);
+  if (rangeError) {
+    showResultsMessage(rangeError, true);
     return;
   }
   if (ignoredDiv && ignoredDiv.parentNode) ignoredDiv.parentNode.removeChild(ignoredDiv);
@@ -2785,6 +2824,7 @@ a:visited {color:#c06}
 
     ignoredDiv = w.document.body.insertBefore(w.document.createElement('div'), w.document.body.children[0]);
     ignoredDiv.className = 'ignoredDiv';
+    var ignoreRemoved = false;
 
     function runFreshDbMutation(btn, defaultLabel, mutatorFn, onDone) {
       if (inProgress !== false || isUpdatingDb) {
@@ -2865,6 +2905,7 @@ a:visited {color:#c06}
         runFreshDbMutation(removeIgnoreButton, tl('Remove from ignoredThreads'), function(freshObj) {
           if (freshObj.ignored && freshObj.ignored.threads) delete freshObj.ignored.threads[tId];
         }, function() {
+          ignoreRemoved = true;
           if (tr.parentNode === ignoredThreadsTable) ignoredThreadsTable.removeChild(tr);
         });
       });
@@ -2890,6 +2931,7 @@ a:visited {color:#c06}
         runFreshDbMutation(removeIgnoreButton, tl('Remove from ignoredPosts'), function(freshObj) {
           if (freshObj.ignored && freshObj.ignored.posts) delete freshObj.ignored.posts[postId];
         }, function() {
+          ignoreRemoved = true;
           if (tr.parentNode === ignoredPostsTable) ignoredPostsTable.removeChild(tr);
         });
       });
@@ -2904,6 +2946,7 @@ a:visited {color:#c06}
     close.addEventListener('click', function() {
       w.document.body.removeChild(ignoredDiv);
       ignoredDiv = null;
+      if (ignoreRemoved) reopenCurrentSearch(); // list the lines that are no longer ignored (SMS-USR-109)
     });
     ignoredDiv.appendChild(w.document.createElement('br'));
     ignoredDiv.appendChild(w.document.createElement('br'));
@@ -3929,6 +3972,9 @@ a:visited {color:#c06;}
       settings = latestSettings;
       auctionDbCache = null;
       refreshAucDbControls(tl('Database deleted'));
+      if (lastMatchedRows && !aucState.onlineQuery) runAuctionSearch();
+    }, function(err) {
+      refreshAucDbControls(err.message);
     });
   });
   var aucSettingsBtn = sideRow1.appendChild(mk('button', 'ssBtn', tl('⚙️ Settings')));
@@ -4037,7 +4083,10 @@ a:visited {color:#c06;}
   function showMessage(text, isError) {
     resultsDiv.innerHTML = '';
     var h = resultsDiv.appendChild(mk('h3', isError ? '' : 'ssHint', text));
-    if (isError) h.style.color = 'red';
+    if (!isError) return;
+    h.style.color = 'red';
+    matchCountEls.forEach(function(span) { span.textContent = ''; }); // not the previous search's count (SMS-USR-108)
+    lastMatchedRows = null; // changing the sort must not bring the previous results back
   }
 
   var descMemo = {};
@@ -4218,10 +4267,9 @@ a:visited {color:#c06;}
       showMessage(tl('Keyword is too short: use at least 3 characters, or leave it empty'), true);
       return;
     }
-    var pMin = parsePriceAmount(aucState.priceMin);
-    var pMax = parsePriceAmount(aucState.priceMax);
-    if (pMin !== null && pMax !== null && pMin > pMax) {
-      showMessage(tl('Price min cannot be greater than price max'), true);
+    var rangeError = rangeInputError(aucState);
+    if (rangeError) {
+      showMessage(rangeError, true);
       return;
     }
     var matcher = null;
@@ -4258,6 +4306,7 @@ a:visited {color:#c06;}
         var records = Array.isArray(dbObj.records) ? dbObj.records : [];
         syncCustomSourcesFromDb(threads);
         if (!records.length) {
+          lastMatchedRows = null;
           updateMatchCount(0);
           showMessage(tl('Auction History DB is not downloaded yet. Click "Update Auction DB" above to download, or tick "Online Query" to search live APIs.'), false);
           return;
@@ -4514,9 +4563,11 @@ a:visited {color:#c06;}
 // Per-Forum Cloud DB Update & Settings Bar Buttons (SMS-USR-020 ~ 040)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Database versions are UTC+8 timestamps (the backend's clock); players see UTC, like the game (SMS-USR-111)
 function formatVersionLabel(v) {
-  if (!v || v.length !== 14) return v || tl('Not downloaded');
-  return v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6, 8) + ' ' + v.slice(8, 10) + ':' + v.slice(10, 12);
+  if (!/^\d{14}$/.test(v || '')) return v || tl('Not downloaded');
+  var utc = new Date(Date.UTC(v.slice(0, 4), v.slice(4, 6) - 1, v.slice(6, 8), v.slice(8, 10) - 8, v.slice(10, 12)));
+  return utc.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
 
 // The database is only downloaded when the user clicks this button; its label shows the version in use (SMS-USR-021, 023)
@@ -4701,7 +4752,7 @@ async function resolveForumDownloadSource(forumId) {
     url: url,
     gzUrl: gzOk && entry.asset_gz ? url + '.gz' : '',
     version: version,
-    via: via + (manifest.version ? ' ' + manifest.version : '')
+    via: via + (manifest.version ? ' ' + formatVersionLabel(String(manifest.version)) : '')
   };
 }
 
@@ -4828,7 +4879,7 @@ async function resolveAuctionDownloadSource() {
     url: url,
     gzUrl: gzOk && entry.asset_gz ? url + '.gz' : '',
     version: remoteVer,
-    via: via + (manifest.version ? ' ' + manifest.version : '')
+    via: via + (manifest.version ? ' ' + formatVersionLabel(String(manifest.version)) : '')
   };
 }
 
@@ -4908,12 +4959,7 @@ async function updateAuctionHistoryDatabase() {
 }
 
 function formatTimestampVersion(d) {
-  return d.getFullYear() +
-    ('0' + (d.getMonth() + 1)).slice(-2) +
-    ('0' + d.getDate()).slice(-2) +
-    ('0' + d.getHours()).slice(-2) +
-    ('0' + d.getMinutes()).slice(-2) +
-    ('0' + d.getSeconds()).slice(-2);
+  return new Date(d.getTime() + 8 * 3600 * 1000).toISOString().replace(/\D/g, '').slice(0, 14); // UTC+8, like the backend's
 }
 
 // Manage Database (Backup / Restore / Delete for the current forum board's independent DB) (SMS-USR-020)
@@ -5048,7 +5094,8 @@ manage.addEventListener('click', function() {
       settings = latestSettings;
       refreshDbButtonLabel();
       updateStatusSpan(tl('Database deleted'));
-      alert(tl('Deleted {0} database.\nRefresh the page.', forumLabel));
+      if (onForSaleDbChanged) onForSaleDbChanged();
+      alert(tl('Deleted {0} database.', forumLabel));
     });
   });
 });
@@ -5339,6 +5386,8 @@ function openSettingsModal() {
   panel.querySelector('#ss-set-save').addEventListener('click', function() {
     if (!collectAndSave()) return;
     closeModal();
+    // Exclusions, priority shops and display options apply to the results on this page at once (SMS-USR-109)
+    if (onForSaleDbChanged && inProgress === false && !isUpdatingDb) onForSaleDbChanged();
   });
   panel.querySelector('#ss-set-sync-now').addEventListener('click', function() {
     if (!collectAndSave()) return;
@@ -5347,8 +5396,12 @@ function openSettingsModal() {
     else updateCurrentForumDatabase();
   });
 
+  // Only a click that also started on the backdrop closes the panel: selecting text in a box and letting go outside
+  // it is a click on the backdrop too, and threw away everything just typed (SMS-USR-109)
+  var pressedBackdrop = false;
+  overlay.addEventListener('mousedown', function(e) { pressedBackdrop = e.target === overlay; });
   overlay.addEventListener('click', function(e) {
-    if (e.target === overlay) closeModal();
+    if (e.target === overlay && pressedBackdrop) closeModal();
   });
 
   document.body.appendChild(overlay);
