@@ -14,6 +14,15 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 
 ---
 
+## [4.2.2] - 2026-12-24
+
+- **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.2.2/SmartSearch-Cloud.user.js>
+
+### Fixed
+- **HVEquipAuction** sessions marked `[Pending]` no longer count as running: their bidding is over, but the items were still listed and **MM** still offered to bid on them. **MM** and **Forum** are now greyed out there, and **Exclude Pinned Threads** hides these threads again.
+
+---
+
 ## [4.2.1] - 2026-12-24
 
 - **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.2.1/SmartSearch-Cloud.user.js>
