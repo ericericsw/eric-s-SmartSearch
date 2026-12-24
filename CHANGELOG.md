@@ -14,6 +14,24 @@ All notable changes to **SmartSearch-Cloud** (`SmartSearch-Cloud.user.js`) are d
 
 ---
 
+## [4.2.1] - 2026-12-24
+
+- **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.2.1/SmartSearch-Cloud.user.js>
+
+### Changed
+- **Save Settings** now applies to the results on the page at once, for example after excluding a poster. Before, nothing changed until the next search.
+- The database time on the **Update Database** button and in **Settings** is now shown in UTC. It was UTC+8 without saying so.
+- A price, level or Roll% limit that cannot be read as a number, or a min above the max, now shows a message. Before, it was ignored or gave 0 results.
+- Deleting a database, or removing something from the ignored list and closing the panel, now updates the results by itself.
+
+### Fixed
+- **Auction History**: the **Suffix** filter now finds records typed as `The Shadowdancer`, `Nimble` and similar.
+- Selecting text in a **Settings** box and letting go of the mouse outside the window no longer closes it and loses what you typed.
+- The match count of the previous search no longer stays on screen when a search is refused.
+- **Wild Guess Price** no longer takes the average in `(AVG: 40.3% / 182.1)` as the price.
+
+---
+
 ## [4.2.0] - 2026-12-24
 
 - **Install / Snapshot URL:** <https://raw.githubusercontent.com/ericericsw/eric-s-SmartSearch/v4.2.0/SmartSearch-Cloud.user.js>
